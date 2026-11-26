@@ -1,0 +1,29 @@
+# Secrets & local runtime data
+.env
+.env.*
+!.env.example
+history.json
+history.json.*
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.venv-desktop/
+venv/
+
+# Desktop build & runtime artifacts
+build/
+dist/
+webview_data/
+*.egg-info/
+
+# Local tooling & historical archive
+.archive/
+graphify-out/
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,3508 @@
+/**
+ * ============================================================================
+ * PROMPT BUILDER ENTERPRISE — 5-PILLAR AI PROMPT ENGINEERING WORKBENCH
+ * Architecture:
+ *  1. Role & Persona (Otoritas Domain & Kualifikasi Pakar)
+ *  2. Context & Objective (Latar Belakang & Sasaran Utama)
+ *  3. Step-by-Step Instructions (Alur Kerja & Chain-of-Thought)
+ *  4. Constraints & Guardrails (Batasan Ketat & Anti-Halusinasi)
+ *  5. Output Format & Verification (Struktur Hasil & Cek Kualitas)
+ * ============================================================================
+ */
+
+const STORAGE_KEYS = {
+  HISTORY: 'prompt_builder_history_v1',
+  SETTINGS: 'prompt_builder_settings_v1',
+  API_KEY: 'prompt_builder_session_api_key_v1',
+  THEME: 'prompt_builder_theme_v1',
+};
+
+// Dual-env Prompt Catalog loader (Node CommonJS + Browser window.PromptCatalog)
+const Catalog = (typeof module === 'object' && module.exports && typeof require === 'function')
+  ? require('./prompt_catalog.js')
+  : (typeof window !== 'undefined' && window.PromptCatalog ? window.PromptCatalog : null);
+
+if (!Catalog) {
+  throw new Error('PromptCatalog module failed to load. Ensure prompt_catalog.js is loaded before app.js.');
+}
+
+const {
+  DOMAIN_CATEGORIES,
+  DOMAIN_CATALOG,
+  ARCHITECTURE_GROUPS,
+  PROMPT_ARCHITECTURES,
+  resolvePresetId,
+  resolveArchitectureId,
+  getAllDomainPresets,
+  getAllArchitectures,
+  stripCotDirectives,
+  renderArchitecturePrompt,
+  extractContextEntities,
+  detectDomainFromText,
+  detectTargetArchitecture,
+  analyzePromptContext,
+} = Catalog;
+
+let currentOutputView = 'clean'; // 'clean' | 'annotated'
+let historySearchQuery = '';
+let presetSearchQuery = '';
+let antigravityCliStatus = {
+  available: false,
+  version: null,
+  path: null,
+  checked: false,
+};
+
+let activeGenerateController = null;
+let activeTestController = null;
+let compileRafId = null;
+let ambiguityDebounceTimer = null;
+
+const state = {
+  currentPrompt: null,
+  history: [],
+  formatMode: 'markdown',
+  conciseness: 'sharp',
+  preset: 'general',
+  targetArch: 'standard_5pillar',
+  isOutputExpanded: false,
+  lockedPillars: {
+    role: false,
+    context: false,
+    instructions: false,
+    constraints: false,
+    output: false,
+  },
+  hasAntigravity: false,
+};
+
+// ============================================================================
+// DOMAIN PRESET BLUEPRINTS (Backward-Compat 4 Enumerable + 16 Non-Enumerable)
+// ============================================================================
+// Keep `Object.keys(DOMAIN_PRESETS)` strictly ['code_architecture', 'business', 'academic', 'agentic']
+// for M2 test compatibility, while exposing all 20 canonical presets on DOMAIN_PRESETS & DOMAIN_CATALOG.
+const LEGACY_ENUMERABLE_PRESETS = ['code_architecture', 'business', 'academic', 'agentic'];
+const DOMAIN_PRESETS = {};
+LEGACY_ENUMERABLE_PRESETS.forEach((id) => {
+  if (DOMAIN_CATALOG[id]) {
+    DOMAIN_PRESETS[id] = DOMAIN_CATALOG[id];
+  }
+});
+Object.keys(DOMAIN_CATALOG).forEach((id) => {
+  if (!LEGACY_ENUMERABLE_PRESETS.includes(id)) {
+    Object.defineProperty(DOMAIN_PRESETS, id, {
+      value: DOMAIN_CATALOG[id],
+      enumerable: false,
+      configurable: true,
+      writable: true,
+    });
+  }
+});
+
+// ============================================================================
+// ANTI-SLOP SANITIZATION ENGINE (ReDoS-Safe & Multi-Pattern)
+// ============================================================================
+const ANTI_SLOP_PATTERNS = [
+  /^(Tentu( saja)?|Baik(lah)?|Halo|Hai|Pasti|Siap|Sure|Certainly|Of course)[!.,]*\s+(?:(saya|kami|I)\s+)?(?:(akan|bisa|siap|will|can)\s+)?(?:(membantu|membuatkan|menyusun|merancang|memberikan|help)\s+)?[^.\n]*[.:\n]+\s*/i,
+  /^(Berikut( ini)?|Di bawah ini|Ini adalah|Here is)\s+(?:(adalah|merupakan)\s+)?(?:(prompt|rancangan|instruksi|hasil)\s+)?[^.\n]*[.:\n]+\s*/i,
+  /^((Tentu( saja)?|Baik(lah)?|Halo|Hai)[!.,]*\s+)?(Sebagai (seorang )?(model )?AI|Sebagai (seorang )?asisten AI|Sebagai (seorang )?language model|As an AI)[^.\n]*[.:\n]+\s*/i,
+  /(?:^|\n)[ \t]*(Semoga (?:prompt|hasil|jawaban)?\s*(?:ini )?(?:membantu|bermanfaat)|Jangan ragu untuk (?:bertanya|menghubungi)|Selamat mencoba|Hope this helps|Feel free to ask)[^\n]*$/i,
+  /(?:^|\n)[ \t]*Jika (?:Anda )?memiliki pertanyaan[^.\n]*(?:jangan ragu|silakan|hubungi)[^\n]*$/i,
+];
+
+function sanitizeAntiSlop(text) {
+  if (typeof text !== 'string') return '';
+  // Normalize excessive newlines first to guarantee O(N) linear execution time (zero ReDoS)
+  let cleaned = text.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  while (/^["'`]/.test(cleaned) || /["'`]$/.test(cleaned)) {
+    cleaned = cleaned.replace(/^["'`]+/, '').replace(/["'`]+$/, '').trim();
+  }
+  for (const pattern of ANTI_SLOP_PATTERNS) {
+    cleaned = cleaned.replace(pattern, '');
+  }
+  cleaned = cleaned.replace(/\n{3,}/g, '\n\n').trim();
+  while (/^["'`]/.test(cleaned) || /["'`]$/.test(cleaned)) {
+    cleaned = cleaned.replace(/^["'`]+/, '').replace(/["'`]+$/, '').trim();
+  }
+  return cleaned;
+}
+
+// ============================================================================
+// EXAMPLE TEMPLATES (Quick Loaders)
+// ============================================================================
+const EXAMPLES = {
+  coding: {
+    preset: 'code_architecture',
+    raw: 'Buatkan REST API backend menggunakan Python FastAPI dan PostgreSQL untuk sistem manajemen inventaris gudang multi-cabang. Harus mendukung autentikasi JWT, role-based access control (Admin, Staff, Auditor), transaksi stok atomik (mencegah race condition saat stok dikurangi bersamaan), endpoint laporan stok menipis, serta unit test dengan pytest.',
+  },
+  research: {
+    preset: 'academic',
+    raw: 'Analisis secara mendalam dampak penerapan arsitektur Retrieval-Augmented Generation (RAG) hibrida (Dense Vector + BM25 Keyword Search + Cross-Encoder Reranking) terhadap penurunan tingkat halusinasi pada sistem tanya-jawab dokumen hukum dan medis di Indonesia. Sertakan metodologi evaluasi menggunakan metrik Faithfulness, Answer Relevance, dan Context Recall.',
+  },
+  business: {
+    preset: 'business',
+    raw: 'Susun strategi Go-To-Market (GTM) dan model penetapan harga (pricing tiers) untuk produk SaaS B2B otomatisasi pembukuan & pajak UMKM di Indonesia. Target kita adalah mencapai 1.000 pelanggan berbayar pertama dalam 6 bulan dengan budget pemasaran terbatas. Sertakan analisis CAC/LTV, strategi akuisisi organik/kemitraan, dan matriks penanganan keberatan calon klien.',
+  },
+  agent: {
+    preset: 'agentic',
+    raw: 'Rancang sistem multi-agent otonom untuk melakukan code review otomatis pada Pull Request GitHub. Terdiri dari 3 sub-agent spesialis: (1) Security & Vulnerability Auditor, (2) Performance & Complexity Analyzer, dan (3) Test Coverage & Edge-Case Verifier, yang dikoordinasikan oleh Lead Synthesizer Agent untuk menghasilkan satu laporan review yang bebas duplikasi dan memiliki tingkat false-positive rendah.',
+  },
+};
+
+// ============================================================================
+// THEME MANAGEMENT (Dark Studio default + Light Studio toggle)
+// ============================================================================
+function applyTheme(theme) {
+  if (typeof document === 'undefined') return;
+  const resolved = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = resolved;
+
+  const colorSchemeMeta = typeof document.querySelector === 'function'
+    ? document.querySelector('meta[name="color-scheme"]')
+    : null;
+  if (colorSchemeMeta) {
+    colorSchemeMeta.setAttribute('content', resolved);
+  }
+
+  const iconEl = document.getElementById('themeIcon');
+  const btnEl = document.getElementById('btnThemeToggle');
+  if (iconEl) {
+    // Show sun icon in dark mode (to switch to light), moon icon in light mode (to switch to dark)
+    iconEl.setAttribute('data-lucide', resolved === 'dark' ? 'sun' : 'moon');
+    if (typeof window !== 'undefined' && window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons({ root: btnEl || iconEl.parentElement || iconEl });
+    }
+  }
+  if (btnEl) {
+    const label = resolved === 'dark' ? 'Beralih ke tema Light Studio' : 'Beralih ke tema Dark Studio';
+    btnEl.setAttribute('title', label);
+    btnEl.setAttribute('aria-label', label);
+  }
+}
+
+function initTheme() {
+  let saved = 'dark';
+  try {
+    if (typeof localStorage !== 'undefined') {
+      saved = localStorage.getItem(STORAGE_KEYS.THEME) || 'dark';
+    }
+  } catch (_) {}
+  applyTheme(saved);
+}
+
+function toggleTheme() {
+  if (typeof document === 'undefined') return;
+  const current = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  const next = current === 'dark' ? 'light' : 'dark';
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEYS.THEME, next);
+    }
+  } catch (_) {}
+  applyTheme(next);
+  showToast(next === 'light' ? 'Tema Light Studio aktif' : 'Tema Dark Studio aktif');
+}
+
+// ============================================================================
+// DESKTOP NATIVE RUNTIME BRIDGE (pywebview)
+// ============================================================================
+function initDesktopBridge() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const detect = async () => {
+    try {
+      const api = window.pywebview && window.pywebview.api;
+      if (!api || typeof api.get_runtime_info !== 'function') return;
+      const info = await api.get_runtime_info();
+      const badge = document.getElementById('desktopModeBadge');
+      if (badge && info) {
+        badge.classList.remove('hidden');
+        if (info.version) {
+          badge.title = `Desktop Native Mode (${info.version})`;
+        }
+      }
+    } catch (_) {
+      // Running in standard web browser mode
+    }
+  };
+  detect();
+  window.addEventListener('pywebviewready', detect);
+}
+
+let lastDrawerTriggerEl = null;
+
+function isDesktopViewport() {
+  return typeof window !== 'undefined' ? window.innerWidth >= 1100 : true;
+}
+
+function updateHistoryDrawerA11y(drawer, backdrop, { isDesktop, isOpen, restoreFocus = false }) {
+  const trigger = document.getElementById('btnHistoryDrawer');
+  if (trigger && typeof trigger.setAttribute === 'function') {
+    trigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+  }
+
+  drawer.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+  if (isOpen) {
+    drawer.removeAttribute('inert');
+  } else {
+    drawer.setAttribute('inert', '');
+  }
+
+  const isOverlayOpen = !isDesktop && isOpen;
+  if (isOverlayOpen) {
+    drawer.setAttribute('role', 'dialog');
+    drawer.setAttribute('aria-modal', 'true');
+  } else {
+    if (typeof drawer.removeAttribute === 'function') {
+      drawer.removeAttribute('role');
+      drawer.removeAttribute('aria-modal');
+    }
+  }
+
+  if (typeof document.querySelector === 'function') {
+    const builderPane = document.querySelector('.pane-builder');
+    const outputPane = document.querySelector('.pane-output');
+    [builderPane, outputPane].forEach((pane) => {
+      if (!pane) return;
+      if (isOverlayOpen) {
+        pane.setAttribute('inert', '');
+      } else {
+        pane.removeAttribute('inert');
+      }
+    });
+  }
+
+  if (backdrop) {
+    backdrop.classList.toggle('is-open', isOverlayOpen);
+  }
+
+  if (!isOpen && restoreFocus) {
+    const focusTarget = (lastDrawerTriggerEl && typeof lastDrawerTriggerEl.focus === 'function')
+      ? lastDrawerTriggerEl
+      : trigger;
+    lastDrawerTriggerEl = null;
+    if (focusTarget && typeof focusTarget.focus === 'function') {
+      focusTarget.focus();
+    }
+  } else if (!isOpen && typeof document.activeElement !== 'undefined' && document.activeElement && typeof drawer.contains === 'function' && drawer.contains(document.activeElement)) {
+    if (trigger && typeof trigger.focus === 'function') {
+      trigger.focus();
+    }
+  }
+}
+
+function syncDrawerResponsiveState() {
+  if (typeof document === 'undefined') return;
+  const drawer = document.getElementById('historyDrawer');
+  const backdrop = document.getElementById('historyBackdrop');
+  if (!drawer) return;
+
+  if (isDesktopViewport()) {
+    drawer.classList.remove('is-open');
+    const isOpen = !drawer.classList.contains('is-collapsed');
+    updateHistoryDrawerA11y(drawer, backdrop, { isDesktop: true, isOpen, restoreFocus: false });
+  } else {
+    drawer.classList.remove('is-collapsed');
+    const isOpen = drawer.classList.contains('is-open');
+    updateHistoryDrawerA11y(drawer, backdrop, { isDesktop: false, isOpen, restoreFocus: false });
+  }
+}
+
+// ============================================================================
+// INITIALIZATION
+// ============================================================================
+if (typeof document !== 'undefined') {
+  document.addEventListener('DOMContentLoaded', () => {
+    if (typeof window !== 'undefined' && window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons();
+    }
+    initTheme();
+    initDesktopBridge();
+    syncDrawerResponsiveState();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', syncDrawerResponsiveState);
+      window.addEventListener('storage', (e) => {
+        if (e.key === STORAGE_KEYS.THEME) {
+          applyTheme(e.newValue === 'light' ? 'light' : 'dark');
+        }
+      });
+    }
+
+    loadSettings();
+    syncArchitectureUI();
+    renderHistoryList();
+    syncServerHistory();
+    bindKeyboardShortcuts();
+
+    // Check local Antigravity CLI status from backend server
+    checkAntigravityStatus(false);
+
+    // Populate initial default prompt so the user immediately sees the 5-pillar structure
+    loadExample('coding', true);
+    setTimeout(autoResizeAllTextareas, 100);
+  });
+}
+
+const supportsFieldSizing = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('field-sizing', 'content');
+const supportsPopoverApi = typeof HTMLElement !== 'undefined' && 'popover' in HTMLElement.prototype;
+const supportsPositionArea = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('position-area', 'block-end');
+const _resizeRafMap = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+
+function positionPlatformMenuFallback(trigger, menu) {
+  if (!trigger || !menu || typeof trigger.getBoundingClientRect !== 'function' || typeof window === 'undefined') return;
+  const triggerRect = trigger.getBoundingClientRect();
+  const menuRect = menu.getBoundingClientRect();
+  const menuWidth = menuRect.width || 176;
+  const menuHeight = menuRect.height || 120;
+  const gap = 6;
+  const margin = 8;
+
+  let top = triggerRect.bottom + gap;
+  if (top + menuHeight + margin > window.innerHeight && triggerRect.top - gap - menuHeight >= margin) {
+    top = triggerRect.top - gap - menuHeight;
+  }
+  top = Math.max(margin, Math.min(top, window.innerHeight - menuHeight - margin));
+
+  let left = triggerRect.right - menuWidth;
+  if (left < margin) {
+    left = triggerRect.left;
+  }
+  left = Math.max(margin, Math.min(left, window.innerWidth - menuWidth - margin));
+
+  menu.style.setProperty('--dropdown-top', `${Math.round(top)}px`);
+  menu.style.setProperty('--dropdown-left', `${Math.round(left)}px`);
+}
+
+function bindPlatformMenuBehavior() {
+  if (typeof document === 'undefined') return;
+  const trigger = document.getElementById('btnPlatformDropdown');
+  const menu = document.getElementById('platformMenu');
+  if (!trigger || !menu || menu._pbBound) return;
+  menu._pbBound = true;
+
+  if (!supportsPopoverApi) {
+    menu.classList.add('hidden');
+    if (typeof trigger.addEventListener === 'function') {
+      trigger.addEventListener('click', togglePlatformDropdown);
+    }
+    return;
+  }
+
+  if (!supportsPositionArea && typeof menu.addEventListener === 'function') {
+    menu.addEventListener('toggle', (e) => {
+      if (e.newState === 'open') {
+        positionPlatformMenuFallback(trigger, menu);
+      }
+    });
+  }
+}
+
+function bindQualityDiagnosticsDelegation() {
+  if (typeof document === 'undefined') return;
+  const container = document.getElementById('qualityDiagnostics');
+  if (!container || typeof container.addEventListener !== 'function' || container._pbDelegated) return;
+  container._pbDelegated = true;
+  container.addEventListener('click', (e) => {
+    const btn = e.target && typeof e.target.closest === 'function'
+      ? e.target.closest('button[data-diag-action]')
+      : null;
+    if (!btn || !container.contains(btn)) return;
+    const action = btn.getAttribute('data-diag-action');
+    if (action === 'add_constraint') {
+      addConstraintRule(btn.getAttribute('data-diag-rule') || 'anti_hallucination');
+    } else if (action === 'add_checklist') {
+      addOutputChecklist();
+    }
+  });
+}
+
+function bindHistoryListDelegation() {
+  if (typeof document === 'undefined') return;
+  const container = document.getElementById('historyList');
+  if (!container || typeof container.addEventListener !== 'function' || container._pbDelegated) return;
+  container._pbDelegated = true;
+  container.addEventListener('click', (e) => {
+    const btn = e.target && typeof e.target.closest === 'function'
+      ? e.target.closest('button[data-history-action]')
+      : null;
+    if (!btn || !container.contains(btn)) return;
+    const action = btn.getAttribute('data-history-action');
+    const rawId = btn.getAttribute('data-history-id') || '';
+    const parsedId = Number(rawId);
+    const itemId = Number.isNaN(parsedId) ? rawId : parsedId;
+    if (action === 'delete') {
+      deleteHistoryItem(itemId);
+    } else if (action === 'restore') {
+      restoreHistoryItem(itemId);
+    } else if (action === 'copy') {
+      copyHistoryItem(itemId);
+    }
+  });
+}
+
+function autoResizeTextarea(el) {
+  if (!el || typeof window === 'undefined') return;
+  if (supportsFieldSizing) {
+    if (el.style.height && el.style.height !== 'auto') {
+      el.style.height = '';
+    }
+    return;
+  }
+  if (typeof requestAnimationFrame !== 'undefined' && _resizeRafMap) {
+    if (_resizeRafMap.has(el)) {
+      cancelAnimationFrame(_resizeRafMap.get(el));
+    }
+    const rafId = requestAnimationFrame(() => {
+      _resizeRafMap.delete(el);
+      el.style.height = 'auto';
+      const targetHeight = Math.max(el.scrollHeight, 38);
+      el.style.height = `${targetHeight}px`;
+    });
+    _resizeRafMap.set(el, rafId);
+  } else {
+    el.style.height = 'auto';
+    el.style.height = `${Math.max(el.scrollHeight, 38)}px`;
+  }
+}
+
+function autoResizeAllTextareas() {
+  if (typeof document === 'undefined') return;
+  ['rawInput', 'blockRole', 'blockContext', 'blockInstructions', 'blockConstraints', 'blockOutput', 'finalPromptOutput'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) autoResizeTextarea(el);
+  });
+}
+
+function bindAmbiguityChipsDelegation() {
+  if (typeof document === 'undefined') return;
+  const container = document.getElementById('ambiguityChipsContainer');
+  if (!container || typeof container.addEventListener !== 'function' || container._pbDelegated) return;
+  container._pbDelegated = true;
+  container.addEventListener('click', (e) => {
+    const btn = e.target && typeof e.target.closest === 'function'
+      ? e.target.closest('button[data-chip-action]')
+      : null;
+    if (!btn || !container.contains(btn)) return;
+    const action = btn.getAttribute('data-chip-action');
+    if (action === 'append') {
+      const snippet = btn.getAttribute('data-chip-value') || '';
+      if (snippet) appendAmbiguityChip(snippet);
+    } else if (action === 'set_arch') {
+      const archId = btn.getAttribute('data-chip-arch') || '';
+      if (archId) setTargetArchitecture(archId, { syncFormat: true });
+    }
+  });
+}
+
+function scheduleAmbiguityChips(text) {
+  if (ambiguityDebounceTimer) {
+    clearTimeout(ambiguityDebounceTimer);
+  }
+  ambiguityDebounceTimer = setTimeout(() => {
+    ambiguityDebounceTimer = null;
+    updateAmbiguityChips(text);
+  }, 160);
+}
+
+function bindKeyboardShortcuts() {
+  bindAmbiguityChipsDelegation();
+  bindQualityDiagnosticsDelegation();
+  bindHistoryListDelegation();
+  bindPlatformMenuBehavior();
+  const rawEl = document.getElementById('rawInput');
+  if (rawEl) {
+    rawEl.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        generateMasterPrompt();
+      }
+    });
+    rawEl.addEventListener('input', () => {
+      scheduleAmbiguityChips(rawEl.value);
+      if (!supportsFieldSizing) {
+        autoResizeTextarea(rawEl);
+      }
+    });
+    setTimeout(() => updateAmbiguityChips(rawEl.value), 50);
+  }
+  document.addEventListener('keydown', (e) => {
+    // Esc: close narrow slide-over drawer, fallback platform dropdown, or expanded output focus mode
+    if (e.key === 'Escape') {
+      let handledOverlay = false;
+      const drawer = document.getElementById('historyDrawer');
+      if (drawer && !isDesktopViewport() && drawer.classList.contains('is-open')) {
+        toggleHistoryDrawer(false);
+        handledOverlay = true;
+      }
+      if (!supportsPopoverApi) {
+        const menu = document.getElementById('platformMenu');
+        if (menu && !menu.classList.contains('hidden')) {
+          menu.classList.add('hidden');
+          handledOverlay = true;
+        }
+      } else {
+        const menu = document.getElementById('platformMenu');
+        if (menu && typeof menu.matches === 'function' && menu.matches(':popover-open')) {
+          handledOverlay = true;
+        }
+      }
+      if (!handledOverlay && state.isOutputExpanded) {
+        toggleOutputExpand(false);
+      }
+    }
+
+    // Alt+F: Toggle Expanded Output Focus Mode
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'f' || e.key === 'F')) {
+      e.preventDefault();
+      toggleOutputExpand();
+    }
+
+    // Ctrl+Shift+C: Quick Copy Master Prompt
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'C' || e.key === 'c')) {
+      e.preventDefault();
+      copyMasterPrompt();
+    }
+
+    // Ctrl+Shift+T: Quick Test Master Prompt
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'T' || e.key === 't')) {
+      e.preventDefault();
+      testPromptWithAI();
+    }
+
+    // Ctrl+H: Toggle History Drawer
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'h' || e.key === 'H')) {
+      e.preventDefault();
+      toggleHistoryDrawer();
+    }
+
+    // Alt + 1-5: Quick Focus on Pillars
+    if (e.altKey && ['1', '2', '3', '4', '5'].includes(e.key)) {
+      e.preventDefault();
+      const map = {
+        '1': 'blockRole',
+        '2': 'blockContext',
+        '3': 'blockInstructions',
+        '4': 'blockConstraints',
+        '5': 'blockOutput',
+      };
+      const targetEl = document.getElementById(map[e.key]);
+      if (targetEl) {
+        targetEl.focus();
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+  });
+
+  // Close popups (fallback platform menu & history drawer) on outside click
+  document.addEventListener('click', (e) => {
+    // Platform dropdown outside click fallback when Popover API is unavailable
+    if (!supportsPopoverApi) {
+      const container = document.getElementById('platformDropdownContainer');
+      const menu = document.getElementById('platformMenu');
+      if (container && menu && !container.contains(e.target)) {
+        menu.classList.add('hidden');
+      }
+    }
+
+    // History drawer outside click (narrow overlay mode only)
+    const drawer = document.getElementById('historyDrawer');
+    const trigger = document.getElementById('btnHistoryDrawer');
+    if (drawer && !isDesktopViewport() && drawer.classList.contains('is-open')) {
+      if (!drawer.contains(e.target) && (!trigger || !trigger.contains(e.target))) {
+        toggleHistoryDrawer(false);
+      }
+    }
+  });
+}
+
+// ============================================================================
+// SMART AMBIGUITY CHIPS & DYNAMIC CONTEXT-AWARE SUGGESTIONS (Event Delegation)
+// ============================================================================
+function updateAmbiguityChips(text) {
+  const container = typeof document !== 'undefined' ? document.getElementById('ambiguityChipsContainer') : null;
+  if (!container) return;
+
+  bindAmbiguityChipsDelegation();
+
+  const raw = String(text || '').trim();
+  if (!raw) {
+    if (typeof container.replaceChildren === 'function') {
+      container.replaceChildren();
+    } else {
+      container.innerHTML = '';
+    }
+    return;
+  }
+
+  const presetEl = document.getElementById('presetSelect');
+  const archEl = document.getElementById('targetArchSelect');
+  const explicitPreset = presetEl ? presetEl.value : (state.preset || 'general');
+  const activeArch = archEl ? archEl.value : (state.targetArch || 'standard_5pillar');
+
+  const analysis = analyzePromptContext(raw, explicitPreset, activeArch);
+  const chips = analysis.chips || [];
+
+  if (chips.length === 0) {
+    if (typeof container.replaceChildren === 'function') {
+      container.replaceChildren();
+    } else {
+      container.innerHTML = '';
+    }
+    return;
+  }
+
+  const zapSvg = (typeof window !== 'undefined' && typeof window.renderIcon === 'function')
+    ? window.renderIcon('zap', { class: 'icon icon--xs' })
+    : '';
+
+  const chipsHtml = chips.map((chip) => {
+    if (chip.kind === 'architecture') {
+      return `<button type="button" data-chip-action="set_arch" data-chip-arch="${escapeHtml(chip.archId)}" class="ambiguity-chip ambiguity-chip--arch" title="${escapeHtml(chip.title)}">${zapSvg}<span>${escapeHtml(chip.label)}</span></button>`;
+    }
+    return `<button type="button" data-chip-action="append" data-chip-value="${escapeHtml(chip.value)}" class="ambiguity-chip" title="${escapeHtml(chip.title || 'Klik untuk menambahkan konteks ini ke ide mentah')}"><span>${escapeHtml(chip.label)}</span></button>`;
+  }).join('');
+
+  container.innerHTML = `<span class="chip-strip-label">Saran Konteks:</span>${chipsHtml}`;
+}
+
+function appendAmbiguityChip(snippet) {
+  if (typeof document === 'undefined') return;
+  const rawEl = document.getElementById('rawInput');
+  if (!rawEl) return;
+  const current = rawEl.value.trim();
+  rawEl.value = current ? `${current}${snippet}` : snippet.trim();
+  rawEl.focus();
+  updateAmbiguityChips(rawEl.value);
+  autoResizeTextarea(rawEl);
+  showToast('Konteks berhasil ditambahkan!');
+}
+
+// ============================================================================
+// TARGET PROMPT ARCHITECTURE CONTROLLER (22 Architectures)
+// ============================================================================
+function syncArchitectureUI(archIdOverride) {
+  const resolvedId = resolveArchitectureId(archIdOverride || state.targetArch || 'standard_5pillar');
+  const arch = PROMPT_ARCHITECTURES[resolvedId] || PROMPT_ARCHITECTURES.standard_5pillar;
+  state.targetArch = resolvedId;
+
+  if (typeof document === 'undefined') return arch;
+
+  const selectEl = document.getElementById('targetArchSelect');
+  if (selectEl && selectEl.value !== resolvedId) {
+    selectEl.value = resolvedId;
+  }
+
+  const tone = arch.badgeTone || 'indigo';
+  const hintEl = document.getElementById('archHintBar');
+  if (hintEl) {
+    hintEl.innerHTML = `<span class="arch-badge arch-badge--${escapeHtml(tone)}">${escapeHtml(arch.badge)}</span><span class="arch-hint-text" title="${escapeHtml(arch.hint)}">${escapeHtml(arch.hint)}</span>`;
+  }
+
+  const badgeEl = document.getElementById('activeArchBadge');
+  if (badgeEl) {
+    badgeEl.textContent = arch.shortLabel || arch.label;
+    badgeEl.className = `arch-badge arch-badge--${tone}`;
+    badgeEl.title = `${arch.label} — ${arch.badge}`;
+  }
+
+  return arch;
+}
+
+function setTargetArchitecture(archId, opts = {}) {
+  const options = opts && typeof opts === 'object' ? opts : {};
+  const resolvedId = resolveArchitectureId(archId);
+  const arch = PROMPT_ARCHITECTURES[resolvedId] || PROMPT_ARCHITECTURES.standard_5pillar;
+  state.targetArch = resolvedId;
+
+  if (typeof document !== 'undefined') {
+    const formatEl = document.getElementById('outputFormatMode');
+    if (options.syncFormat !== false && formatEl && arch.defaultFormat) {
+      formatEl.value = arch.defaultFormat;
+      state.formatMode = arch.defaultFormat;
+      syncFormatPills();
+    }
+
+    syncArchitectureUI(resolvedId);
+
+    const rawEl = document.getElementById('rawInput');
+    if (rawEl && rawEl.value) {
+      updateAmbiguityChips(rawEl.value);
+    }
+
+    if (!options.skipSave) {
+      saveSettings();
+    }
+    if (!options.skipCompile) {
+      compileFinalPrompt();
+    }
+    if (!options.silent) {
+      showToast(`Arsitektur "${arch.shortLabel}" (${arch.badge}) diterapkan!`);
+    }
+  }
+
+  return arch;
+}
+
+function filterDomainPresets(query) {
+  presetSearchQuery = String(query || '').trim().toLowerCase();
+  if (typeof document === 'undefined') return;
+  const container = document.getElementById('presetCategoryList');
+  if (!container) return;
+
+  const groups = container.querySelectorAll('.preset-category-group');
+  let totalVisible = 0;
+
+  groups.forEach((group) => {
+    const catKey = group.getAttribute('data-category') || '';
+    const catLabel = (DOMAIN_CATEGORIES[catKey] && DOMAIN_CATEGORIES[catKey].label || '').toLowerCase();
+    const chips = group.querySelectorAll('.preset-chip[data-preset]');
+    let visibleInGroup = 0;
+
+    chips.forEach((chip) => {
+      const presetId = chip.getAttribute('data-preset') || '';
+      const text = (chip.textContent || '').toLowerCase();
+      const haystack = `${presetId} ${text} ${catLabel}`;
+      const match = !presetSearchQuery || haystack.includes(presetSearchQuery);
+      chip.classList.toggle('hidden', !match);
+      if (match) visibleInGroup += 1;
+    });
+
+    group.classList.toggle('hidden', visibleInGroup === 0);
+    totalVisible += visibleInGroup;
+  });
+
+  let emptyEl = container.querySelector('.preset-empty');
+  if (totalVisible === 0) {
+    if (!emptyEl) {
+      emptyEl = document.createElement('div');
+      emptyEl.className = 'preset-empty';
+      container.appendChild(emptyEl);
+    }
+    emptyEl.textContent = `Tidak ada domain cocok untuk "${query}".`;
+  } else if (emptyEl) {
+    emptyEl.remove();
+  }
+}
+
+// ============================================================================
+// FORMAT PILL SYNCHRONIZATION HELPERS
+// ============================================================================
+function setOutputFormatMode(mode) {
+  const sel = document.getElementById('outputFormatMode');
+  if (sel) {
+    sel.value = mode;
+  }
+  syncFormatPills();
+  compileFinalPrompt();
+}
+
+function syncFormatPills() {
+  const sel = document.getElementById('outputFormatMode');
+  const current = sel ? sel.value : 'markdown';
+  const map = {
+    markdown: 'pillFormatMarkdown',
+    xml: 'pillFormatXml',
+    plain: 'pillFormatPlain',
+  };
+  Object.entries(map).forEach(([key, id]) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    if (key === current) {
+      btn.classList.add('active-format');
+    } else {
+      btn.classList.remove('active-format');
+    }
+  });
+}
+
+// ============================================================================
+// ANTIGRAVITY CLI STATUS CHECKER
+// ============================================================================
+async function checkAntigravityStatus(manualRefresh = false) {
+  const badge = document.getElementById('cliStatusBadge');
+  const dot = document.getElementById('cliStatusDot');
+  const text = document.getElementById('cliStatusText');
+  const optAg = document.getElementById('optAntigravity');
+
+  if (badge && dot && text) {
+    badge.className = 'status-pill';
+    dot.className = 'status-dot status-dot--pulse';
+    text.textContent = 'Memeriksa Antigravity CLI...';
+  }
+
+  try {
+    const res = await fetch('/api/status', { method: 'GET', cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+
+    antigravityCliStatus = {
+      available: Boolean(data.antigravity_available || data.antigravity_cli || data.has_antigravity),
+      version: data.version || data.cli_version || null,
+      path: data.cli_path || null,
+      checked: true,
+    };
+
+    if (antigravityCliStatus.available) {
+      if (dot && text && badge) {
+        dot.className = 'status-dot';
+        const verShort = (antigravityCliStatus.version || 'Connected').split('\n')[0].trim();
+        text.textContent = `Antigravity CLI Ready (${verShort})`;
+        badge.className = 'status-pill status-pill--ready';
+      }
+      if (optAg) {
+        optAg.textContent = 'Antigravity CLI (Connected - Zero API Key)';
+      }
+      if (manualRefresh) {
+        showToast('Antigravity CLI terhubung dan siap digunakan!');
+      }
+    } else {
+      if (dot && text && badge) {
+        dot.className = 'status-dot';
+        text.textContent = 'CLI Offline (Local Heuristic Active)';
+        badge.className = 'status-pill status-pill--fallback';
+      }
+      if (optAg) {
+        optAg.textContent = 'Antigravity CLI (Fallback Heuristic)';
+      }
+      if (manualRefresh) {
+        showToast('Antigravity CLI tidak terdeteksi, menggunakan Local Heuristic Engine.');
+      }
+    }
+  } catch (err) {
+    // Running as static file:// without server.py
+    antigravityCliStatus = { available: false, version: null, path: null, checked: true };
+    if (dot && text && badge) {
+      dot.className = 'status-dot';
+      text.textContent = 'Mode Statis (Jalankan run.bat untuk CLI)';
+      badge.className = 'status-pill status-pill--offline';
+    }
+    if (manualRefresh) {
+      showToast('Server lokal belum aktif. Jalankan run.bat untuk mengaktifkan Antigravity CLI.');
+    }
+  }
+
+  handleProviderChange();
+}
+
+// ============================================================================
+// SETTINGS & API PROVIDER MANAGEMENT
+// ============================================================================
+const VALID_AGY_MODELS = [
+  'gemini-4-neon-high',
+  'gemini-4-neon-xhigh',
+  'gemini-4-neon-medium',
+  'gemini-4-neon-low',
+  'gemini-4-argon-medium',
+  'gemini-4-argon-high',
+  'gemini-4-argon-low',
+  'gemini-4-hydrogen-high',
+  'gemini-4-hydrogen-xhigh',
+  'gemini-4-hydrogen-medium',
+  'gemini-4-hydrogen-low',
+  'gemini-pro-orchestrator-neon',
+  'gemini-pro-orchestrator-g1-pro',
+  'gemini-3.8-flash-high',
+  'gemini-3.8-flash-medium',
+  'gemini-3.8-flash-low',
+  'claude-opus-5-5-low',
+  'claude-opus-5-5-medium',
+  'claude-opus-5-5-high',
+  'claude-sonnet-5-5-low',
+  'claude-sonnet-5-5-medium',
+  'claude-sonnet-5-5-high',
+  'gpt-oss-120b-medium',
+];
+
+function isCloudOnlyModelName(model) {
+  if (typeof model !== 'string') return false;
+  const normalized = model.trim().toLowerCase();
+  if (!normalized) return false;
+  return (
+    normalized.includes('/') ||
+    normalized.includes('gemini-2.5') ||
+    normalized.includes('gemini-2.0') ||
+    normalized.includes('gemini-1.5') ||
+    normalized.includes('gpt-4') ||
+    normalized.includes('gpt-3.5') ||
+    normalized.includes('claude-3')
+  );
+}
+
+function normalizeAgyModelName(model) {
+  if (typeof model !== 'string') return '';
+  const trimmed = model.trim();
+  if (!trimmed || isCloudOnlyModelName(trimmed)) return '';
+
+  const lower = trimmed.toLowerCase();
+  const exactMatch = VALID_AGY_MODELS.find((m) => m.toLowerCase() === lower);
+  if (exactMatch) return exactMatch;
+
+  // Keep '3.8' intact or handle normalized punctuation cleanly
+  const slug = lower.replace(/[._\s]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+
+  // Check if slug directly matches a valid model (e.g. 'gemini-3-8-flash-low' vs 'gemini-3.8-flash-low')
+  const slugWith38 = slug.replace(/^gemini-3-8-flash/, 'gemini-3.8-flash');
+  const directMatch = VALID_AGY_MODELS.find((m) => m === slug || m === slugWith38);
+  if (directMatch) return directMatch;
+
+  let m;
+  if ((m = slug.match(/^(?:gemini-(?:4-)?)?neon(?:-(low|medium|high|xhigh))?$/))) {
+    return `gemini-4-neon-${m[1] || 'low'}`;
+  }
+  if ((m = slug.match(/^(?:gemini-(?:4-)?)?argon(?:-(low|medium|high))?$/))) {
+    return `gemini-4-argon-${m[1] || 'medium'}`;
+  }
+  if ((m = slug.match(/^(?:gemini-(?:4-)?)?hydrogen(?:-(low|medium|high|xhigh))?$/))) {
+    return `gemini-4-hydrogen-${m[1] || 'medium'}`;
+  }
+  if ((m = slug.match(/^(?:gemini-(?:3-8-)?)?flash(?:-(low|medium|high))?$/))) {
+    return `gemini-3.8-flash-${m[1] || 'low'}`;
+  }
+  if ((m = slug.match(/^(?:claude-)?sonnet(?:-5-5)?(?:-(low|medium|high))?$/))) {
+    return `claude-sonnet-5-5-${m[1] || 'medium'}`;
+  }
+  if ((m = slug.match(/^(?:claude-)?opus(?:-5-5)?(?:-(low|medium|high))?$/))) {
+    return `claude-opus-5-5-${m[1] || 'medium'}`;
+  }
+  if (/^(?:gpt-)?oss(?:-120b)?(?:-medium)?$/.test(slug)) {
+    return 'gpt-oss-120b-medium';
+  }
+
+  return '';
+}
+
+function handleProviderChange() {
+  const providerEl = document.getElementById('apiProvider');
+  if (!providerEl) return;
+  const provider = providerEl.value;
+  const keyContainer = document.getElementById('apiKeyContainer');
+  const modelContainer = document.getElementById('modelInputContainer');
+  const modelInput = document.getElementById('modelNameInput');
+
+  if (provider === 'heuristic') {
+    if (keyContainer) keyContainer.classList.add('hidden');
+    if (modelContainer) modelContainer.classList.add('hidden');
+  } else if (provider === 'antigravity_cli') {
+    if (keyContainer) keyContainer.classList.add('hidden');
+    if (modelContainer) modelContainer.classList.remove('hidden');
+    if (modelInput) {
+      modelInput.value = normalizeAgyModelName(modelInput.value);
+      modelInput.placeholder = 'Default Model (Kosongkan = Auto CLI)';
+    }
+  } else {
+    if (keyContainer) keyContainer.classList.remove('hidden');
+    if (modelContainer) modelContainer.classList.remove('hidden');
+
+    if (modelInput) {
+      if (provider === 'gemini' && (!modelInput.value || modelInput.value.includes('gpt') || modelInput.value.includes('claude'))) {
+        modelInput.value = 'gemini-2.5-flash';
+      } else if (provider === 'openai' && (!modelInput.value || modelInput.value.includes('gemini'))) {
+        modelInput.value = 'gpt-4o-mini';
+      } else if (provider === 'openrouter' && (!modelInput.value || modelInput.value === 'gemini-2.5-flash')) {
+        modelInput.value = 'anthropic/claude-3.5-sonnet';
+      }
+    }
+  }
+  saveSettings();
+}
+
+function toggleApiKeyVisibility() {
+  const input = document.getElementById('apiKeyInput');
+  const icon = document.getElementById('eyeIcon');
+  if (!input || !icon) return;
+  if (input.type === 'password') {
+    input.type = 'text';
+    icon.setAttribute('data-lucide', 'eye-off');
+  } else {
+    input.type = 'password';
+    icon.setAttribute('data-lucide', 'eye');
+  }
+  if (window.lucide && typeof window.lucide.createIcons === 'function') {
+    window.lucide.createIcons({ root: icon.parentElement || icon });
+  }
+}
+
+function saveSettings() {
+  const providerEl = document.getElementById('apiProvider');
+  const apiKeyEl = document.getElementById('apiKeyInput');
+  const modelEl = document.getElementById('modelNameInput');
+  if (!providerEl) return;
+
+  const apiKeyVal = apiKeyEl ? apiKeyEl.value.trim() : '';
+
+  // Simpan API Key di sessionStorage untuk proteksi memori sesi (hilang saat tab ditutup)
+  if (typeof sessionStorage !== 'undefined') {
+    try {
+      if (apiKeyVal) {
+        sessionStorage.setItem(STORAGE_KEYS.API_KEY, apiKeyVal);
+      } else {
+        sessionStorage.removeItem(STORAGE_KEYS.API_KEY);
+      }
+    } catch (_) {}
+  }
+
+  const archEl = document.getElementById('targetArchSelect');
+  const settings = {
+    provider: providerEl.value,
+    apiKey: '', // Bebas plain-text API key di persistent localStorage
+    model: modelEl ? modelEl.value.trim() : '',
+    targetArch: resolveArchitectureId(archEl ? archEl.value : state.targetArch),
+  };
+  try {
+    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+  } catch (_) {}
+}
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+    const providerEl = document.getElementById('apiProvider');
+    const apiKeyEl = document.getElementById('apiKeyInput');
+    const modelEl = document.getElementById('modelNameInput');
+
+    if (raw) {
+      const s = JSON.parse(raw);
+      const loadedProvider = s.provider || 'antigravity_cli';
+      if (s.provider && providerEl) providerEl.value = s.provider;
+      if (s.model && modelEl) {
+        if (loadedProvider === 'antigravity_cli') {
+          const normalizedModel = normalizeAgyModelName(s.model);
+          modelEl.value = normalizedModel;
+          if (normalizedModel !== s.model) {
+            saveSettings();
+          }
+        } else {
+          modelEl.value = s.model;
+        }
+      }
+      if (s.targetArch) {
+        setTargetArchitecture(s.targetArch, {
+          silent: true,
+          syncFormat: false,
+          skipSave: true,
+          skipCompile: true,
+        });
+      }
+      // Migrasi aman jika pengguna lama memiliki apiKey di localStorage
+      if (s.apiKey && apiKeyEl && !apiKeyEl.value) {
+        apiKeyEl.value = s.apiKey;
+        saveSettings(); // Pindahkan ke sessionStorage & bersihkan dari localStorage
+      }
+    } else {
+      if (providerEl) providerEl.value = 'antigravity_cli';
+    }
+
+    // Muat API Key dari sessionStorage jika ada
+    if (typeof sessionStorage !== 'undefined' && apiKeyEl) {
+      try {
+        const sessionKey = sessionStorage.getItem(STORAGE_KEYS.API_KEY);
+        if (sessionKey) apiKeyEl.value = sessionKey;
+      } catch (_) {}
+    }
+
+    handleProviderChange();
+  } catch (e) {
+    console.warn('Gagal memuat pengaturan:', e);
+  }
+}
+
+// ============================================================================
+// DOMAIN PRESET APPLICATION & QUICK LOADERS
+// ============================================================================
+function applyDomainPreset(presetKey, silent = false) {
+  const resolvedKey = resolvePresetId(presetKey);
+  state.preset = resolvedKey;
+
+  if (typeof document !== 'undefined') {
+    const presetSelect = document.getElementById('presetSelect');
+    if (presetSelect && presetSelect.value !== resolvedKey) {
+      presetSelect.value = resolvedKey;
+    }
+
+    // Highlight active preset chip in UI
+    const chips = document.querySelectorAll('.preset-chip[data-preset]');
+    chips.forEach((chip) => {
+      if (chip.getAttribute('data-preset') === resolvedKey) {
+        chip.classList.add('active-preset');
+      } else {
+        chip.classList.remove('active-preset');
+      }
+    });
+  }
+
+  if (!resolvedKey || resolvedKey === 'general' || !DOMAIN_CATALOG[resolvedKey]) {
+    if (typeof document !== 'undefined') compileFinalPrompt();
+    return null;
+  }
+
+  const preset = DOMAIN_CATALOG[resolvedKey];
+  if (typeof document !== 'undefined') {
+    const rawEl = document.getElementById('rawInput');
+    if (rawEl && !rawEl.value.trim()) {
+      rawEl.value = preset.rawIdea;
+    }
+
+    const roleEl = document.getElementById('blockRole');
+    const ctxEl = document.getElementById('blockContext');
+    const instEl = document.getElementById('blockInstructions');
+    const conEl = document.getElementById('blockConstraints');
+    const outEl = document.getElementById('blockOutput');
+    const concEl = document.getElementById('promptConciseness');
+    const fmtEl = document.getElementById('outputFormatMode');
+
+    if (roleEl) roleEl.value = sanitizeAntiSlop(preset.role);
+    if (ctxEl) ctxEl.value = sanitizeAntiSlop(preset.context);
+    if (instEl) instEl.value = sanitizeAntiSlop(preset.instructions);
+    if (conEl) conEl.value = sanitizeAntiSlop(preset.constraints);
+    if (outEl) outEl.value = sanitizeAntiSlop(preset.outputFormat);
+    if (concEl && preset.conciseness) concEl.value = preset.conciseness;
+    if (fmtEl && preset.formatMode) {
+      fmtEl.value = preset.formatMode;
+      state.formatMode = preset.formatMode;
+      syncFormatPills();
+    }
+
+    if (preset.recommendedArch) {
+      setTargetArchitecture(preset.recommendedArch, {
+        silent: true,
+        syncFormat: false,
+        skipCompile: true,
+      });
+    }
+
+    if (rawEl) {
+      updateAmbiguityChips(rawEl.value);
+    }
+
+    compileFinalPrompt();
+
+    if (!silent) {
+      const arch = PROMPT_ARCHITECTURES[state.targetArch];
+      const archNote = arch ? ` • ${arch.shortLabel}` : '';
+      showToast(`Preset "${preset.label}" diterapkan${archNote}!`);
+    }
+  }
+  return preset;
+}
+
+function loadExample(type, silent = false) {
+  const ex = EXAMPLES[type];
+  if (!ex) return;
+  const rawEl = document.getElementById('rawInput');
+  if (rawEl) rawEl.value = ex.raw;
+
+  const resolvedPreset = resolvePresetId(ex.preset || 'general');
+  state.preset = resolvedPreset;
+
+  if (typeof document !== 'undefined') {
+    const presetSelect = document.getElementById('presetSelect');
+    if (presetSelect) presetSelect.value = resolvedPreset;
+
+    const chips = document.querySelectorAll('.preset-chip[data-preset]');
+    chips.forEach((chip) => {
+      chip.classList.toggle('active-preset', chip.getAttribute('data-preset') === resolvedPreset);
+    });
+  }
+
+  generateWithLocalHeuristics(ex.raw, { preset: resolvedPreset });
+  updateAmbiguityChips(ex.raw);
+  if (!silent) {
+    showToast(`Contoh "${type.toUpperCase()}" dimuat dan diracik!`);
+  }
+}
+
+function clearRawInput() {
+  const rawEl = document.getElementById('rawInput');
+  if (rawEl) {
+    rawEl.value = '';
+    rawEl.focus();
+  }
+  updateAmbiguityChips('');
+}
+
+function resetBlocks() {
+  ['blockRole', 'blockContext', 'blockInstructions', 'blockConstraints', 'blockOutput'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  const tipsBox = document.getElementById('aiTipsBox');
+  if (tipsBox) {
+    tipsBox.classList.add('hidden');
+  }
+  compileFinalPrompt();
+  showToast('Blok 5 Pilar direset.');
+}
+
+// ============================================================================
+// CORE ENGINE 1: SMART 5-PILLAR HEURISTIC SYNTHESIZER (20 Canonical Domains)
+// ============================================================================
+function detectDomainKey(rawText, explicitPreset = 'general') {
+  const resolved = resolvePresetId(explicitPreset);
+  if (resolved && resolved !== 'general' && DOMAIN_CATALOG[resolved]) {
+    return resolved;
+  }
+  return detectDomainFromText(rawText || '');
+}
+
+function generateWithLocalHeuristics(rawText, options = {}) {
+  const hasDOM = typeof document !== 'undefined';
+  const langEl = hasDOM ? document.getElementById('outputLang') : null;
+  const reasoningEl = hasDOM ? document.getElementById('reasoningMode') : null;
+  const concisenessEl = hasDOM ? document.getElementById('promptConciseness') : null;
+  const presetEl = hasDOM ? document.getElementById('presetSelect') : null;
+
+  const lang = options.lang || (langEl ? langEl.value : 'id');
+  const reasoning = options.reasoning || (reasoningEl ? reasoningEl.value : 'cot');
+  const conciseness = options.conciseness || (concisenessEl ? concisenessEl.value : 'sharp');
+  const explicitPreset = options.preset || (presetEl ? presetEl.value : 'general');
+  const locked = options.lockedPillars || (hasDOM && state.lockedPillars ? state.lockedPillars : {}) || {};
+
+  const cleanRaw = sanitizeAntiSlop(rawText || '');
+  const isBeautyCopy = /(skincare|glowing|serum|kecantikan|kosmetik|beauty|pelembap|toner)/i.test(cleanRaw);
+  const domainKey = detectDomainKey(cleanRaw, explicitPreset);
+  const entities = extractContextEntities(cleanRaw);
+  const detectedStackStr = entities.stacks.join(', ');
+  const detectedFeatStr = entities.features.join(', ');
+
+  // Sync active chip indicator
+  if (hasDOM) {
+    const chips = document.querySelectorAll('.preset-chip[data-preset]');
+    chips.forEach((chip) => {
+      if (chip.getAttribute('data-preset') === domainKey) {
+        chip.classList.add('active-preset');
+      } else {
+        chip.classList.remove('active-preset');
+      }
+    });
+  }
+
+  let role = '';
+  let context = '';
+  let instructions = '';
+  let constraints = '';
+  let outputFormat = '';
+  let tip = '';
+
+  if (lang === 'id') {
+    if (isBeautyCopy) {
+      role = 'Senior Beauty Copywriter & Brand Storyteller Spesialis Kosmetik & Skincare dengan keahlian psikologi konsumen, konversi media sosial, dan kepatuhan klaim BPOM.';
+      context = `Menyusun materi kampanye copywriting produk kecantikan/skincare yang persuasif, emosional, dan berkonversi tinggi untuk kebutuhan berikut:\n"${cleanRaw}"`;
+      const baseSteps = [
+        '1. Analisis Target Audiens & Skin Concern: Petakan masalah utama kulit audiens, emosi pemicu pembelian, serta Unique Selling Proposition (USP) bahan aktif produk.',
+        '2. Penyusunan Hook & Narasi Utama: Buat kalimat pembuka (hook) yang menghentikan scroll dalam 3 detik pertama diikuti manfaat nyata (benefit-driven).',
+        '3. Variasi Sudut Pandang (Angles): Sediakan beberapa variasi gaya bahasa (edukatif-ilmiah, emosional/storytelling, dan urgensi promo) lengkap dengan Call-to-Action (CTA) yang kuat.',
+        '4. Verifikasi Kepatuhan & Kejelasan: Pastikan klaim manfaat terdengar alami, meyakinkan, dan tidak melanggar etika klaim medis berlebihan (overclaim).',
+      ];
+      if (conciseness === 'detailed') {
+        baseSteps.push('5. Rekomendasi Visual & Hashtag Strategis: Tambahkan arahan visual foto/video singkat serta daftar hashtag tertarget.');
+      }
+      instructions = baseSteps.join('\n');
+      constraints = DOMAIN_PRESETS.business.constraints;
+      outputFormat = DOMAIN_PRESETS.business.outputFormat;
+      tip = 'Domain Beauty Copywriting aktif: Dilengkapi struktur Hook-Benefit-CTA dan variasi angle promosi skincare.';
+    } else if (domainKey === 'code_architecture') {
+      const specFocus = detectedStackStr ? ` spesialis ${detectedStackStr}` : '';
+      const featFocus = detectedFeatStr ? ` dan ${detectedFeatStr}` : '';
+      role = `${DOMAIN_PRESETS.code_architecture.role}${specFocus}${featFocus}`;
+      context = `Merancang dan mengimplementasikan solusi rekayasa perangkat lunak siap produksi (production-grade) untuk spesifikasi berikut:\n"${cleanRaw}"\nSolusi wajib menjamin keandalan arsitektur, keamanan data, kemudahan pemeliharaan (maintainability), dan penanganan error yang komprehensif.`;
+      const stackNote = detectedStackStr ? ` menggunakan ${detectedStackStr}` : '';
+      const featNote = detectedFeatStr ? ` mencakup ${detectedFeatStr}` : '';
+      const testRunner = entities.testing[0] || 'unit/integration test';
+      const baseSteps = [
+        '1. Analisis Kebutuhan & Kontrak Antarmuka: Identifikasi entitas data, skema database/state, kontrak input-output API, serta asumsi teknis utama.',
+        `2. Desain Arsitektur & Mitigasi Risiko: Rancang struktur modul${stackNote}${featNote} yang terpisah secara bersih (Clean Architecture) beserta mekanisme pencegahan race condition, kebocoran memori, dan celah keamanan.`,
+        '3. Implementasi Kode Produksi Utuh: Tulis kode sumber yang modular, idiomatik, type-safe, dan dilengkapi penanganan eksepsi (error handling) serta validasi input yang ketat.',
+        `4. Strategi Pengujian & Verifikasi: Sediakan skenario pengujian otomatis menggunakan ${testRunner} yang mencakup jalur sukses (happy path), batas ekstrem (boundary cases), dan skenario kegagalan.`,
+      ];
+      if (conciseness === 'detailed') {
+        baseSteps.push('5. Optimasi Performa & Observabilitas: Sertakan analisis kompleksitas (Big-O), strategi indexing/caching, serta titik struktur logging/telemetry yang krusial.');
+      }
+      instructions = baseSteps.join('\n');
+      const constraintList = [DOMAIN_PRESETS.code_architecture.constraints];
+      if (entities.features.some((f) => f.toLowerCase().includes('jwt'))) {
+        constraintList.push('- DILARANG menyimpan token sensitif di localStorage browser; wajib gunakan HTTP-only Secure SameSite cookies dan rotasi refresh token.');
+      }
+      if (entities.stacks.some((s) => s.toLowerCase().includes('sql') || s.toLowerCase().includes('postgres'))) {
+        constraintList.push('- DILARANG menggunakan string formatting mentah dalam query; wajib gunakan parameterized queries dan deklarasikan indeks pada field pencarian utama.');
+      }
+      constraints = constraintList.join('\n');
+      outputFormat = DOMAIN_PRESETS.code_architecture.outputFormat;
+      tip = `Domain Code Architecture aktif${specFocus}: Prompt telah diselaraskan dengan entitas teknis yang Anda masukkan.`;
+    } else if (domainKey === 'agentic') {
+      role = DOMAIN_PRESETS.agentic.role;
+      context = `Merancang sistem agen otonom, alur orkestrasi multi-step, dan kontrak pemanggilan tool untuk menyelesaikan misi berikut:\n"${cleanRaw}"\nSistem wajib bekerja secara deterministik, hemat token, dan memiliki mekanisme verifikasi mandiri (self-verification).`;
+      const baseSteps = [
+        '1. Dekomposisi Peran & State Machine: Definisikan pembagian tanggung jawab agen/sub-agen, kondisi transisi state, serta kriteria penghentian (termination condition) yang eksplisit.',
+        '2. Spesifikasi Kontrak Tool & Skema I/O: Tetapkan skema parameter input, validasi tipe data, serta kebijakan retry/fallback deterministik saat pemanggilan tool gagal.',
+        '3. Alur Eksekusi ReAct / Plan-Execute-Verify: Susun pipeline penalaran bertahap (Thought -> Action -> Observation -> Verification) dengan manajemen konteks yang efisien.',
+        '4. Audit Keamanan & Pencegahan Loop: Pasang guardrails terhadap halusinasi parameter tool, infinite loop, dan kebocoran instruksi.',
+      ];
+      if (conciseness === 'detailed') {
+        baseSteps.push('5. Telemetri & Evaluasi Deterministik: Sertakan rubrik pengujian skenario gagal (adversarial tool failures) dan metrik keberhasilan penyelesaian tugas.');
+      }
+      instructions = baseSteps.join('\n');
+      constraints = DOMAIN_PRESETS.agentic.constraints;
+      outputFormat = DOMAIN_PRESETS.agentic.outputFormat;
+      tip = 'Domain Autonomous Agent & MCP aktif: Prompt mengunci state machine, kontrak skema tool, serta pencegahan infinite loop.';
+    } else if (domainKey === 'academic') {
+      role = DOMAIN_PRESETS.academic.role;
+      context = `Menyusun kajian ilmiah, sintesis metodologi, dan analisis mendalam terkait topik berikut:\n"${cleanRaw}"\nTujuan utama adalah menghasilkan argumen yang objektif, terstruktur secara sistematis, dan dapat dipertanggungjawabkan secara metodologis.`;
+      const baseSteps = [
+        '1. Dekonstruksi Masalah & Kerangka Teoretis: Petakan konsep inti, variabel utama, definisi operasional, dan landasan teori yang relevan dengan objek kajian.',
+        '2. Analisis Mekanisme & Sintesis Kritis: Bedah hubungan kausal/korelasional, bandingkan pendekatan yang ada, serta evaluasi kelebihan dan keterbatasan masing-masing metode.',
+        '3. Penyusunan Metodologi & Evaluasi: Rancang prosedur pengujian, metrik evaluasi kuantitatif/kualitatif, dan protokol validasi yang tepat.',
+        '4. Penarikan Kesimpulan & Implikasi: Rumuskan sintesis akhir secara tajam beserta keterbatasan studi (limitations) dan rekomendasi riset lanjutan.',
+      ];
+      if (conciseness === 'detailed') {
+        baseSteps.push('5. Matriks Komparasi & Rubrik Validitas: Tambahkan tabel perbandingan parameter metodologis serta ancaman terhadap validitas internal dan eksternal.');
+      }
+      instructions = baseSteps.join('\n');
+      constraints = DOMAIN_PRESETS.academic.constraints;
+      outputFormat = DOMAIN_PRESETS.academic.outputFormat;
+      tip = 'Domain Academic Research aktif: Prompt dilengkapi pencegahan sitasi fiktif (Zero Hallucinated Citations) dan struktur sintesis metodologis.';
+    } else if (domainKey === 'business') {
+      role = DOMAIN_PRESETS.business.role;
+      context = `Menyusun strategi bisnis, rencana eksekusi pasar, dan analisis komersial untuk kebutuhan berikut:\n"${cleanRaw}"\nFokus pada rekomendasi yang aplikatif, terukur secara finansial, dan memberikan keunggulan kompetitif nyata.`;
+      const baseSteps = [
+        '1. Diagnosis Pasar & Unit Economics: Analisis segmen pelanggan utama, titik masalah (pain points), lanskap kompetitor, dan struktur biaya/pendapatan.',
+        '2. Perumusan Strategi Inti & Positioning: Susun proposisi nilai unik (Unique Value Proposition), model harga/monetisasi, dan saluran distribusi paling efektif.',
+        '3. Peta Jalan Eksekusi (30-60-90 Hari): Rincikan langkah taktis bertahap yang dapat langsung dijalankan oleh tim beserta alokasi prioritas (ICE/RICE).',
+        '4. Kerangka Pengukuran & Mitigasi Risiko: Tetapkan target KPI utama (North Star Metric), indikator konversi, serta rencana kontingensi bisnis.',
+      ];
+      if (conciseness === 'detailed') {
+        baseSteps.push('5. Skenario Proyeksi & Playbook Operasional: Sertakan simulasi skenario konservatif/optimis serta skrip penanganan keberatan pelanggan (objection handling).');
+      }
+      instructions = baseSteps.join('\n');
+      constraints = DOMAIN_PRESETS.business.constraints;
+      outputFormat = DOMAIN_PRESETS.business.outputFormat;
+      tip = 'Domain Business Strategy aktif: Prompt menekankan metrik unit economics (CAC/LTV/ROI) dan rencana eksekusi 30-60-90 hari.';
+    } else if (domainKey === 'meta_prompting') {
+      role = DOMAIN_PRESETS.meta_prompting.role;
+      context = `Merancang arsitektur System Prompt dan spesifikasi instruksi LLM tingkat produksi untuk kebutuhan berikut:\n"${cleanRaw}"\nPrompt hasil rancangan wajib bebas ambiguitas, tahan terhadap input ekstrem, dan menghasilkan output yang konsisten.`;
+      const baseSteps = [
+        '1. Penetapan Identitas & Hierarki Instruksi: Rumuskan otoritas persona, batas domain, serta aturan prioritas instruksi yang tidak dapat dilanggar.',
+        '2. Kalibrasi Alur Penalaran (Reasoning Pipeline): Susun tahapan berpikir deterministik sebelum model menghasilkan output akhir.',
+        '3. Penguncian Guardrails & Anti-Slop Filter: Pasang aturan larangan tegas terhadap halusinasi fakta, pelanggaran skema, dan basa-basi asisten AI.',
+        '4. Kontrak Output & Self-Verification Gate: Definisikan struktur output presisi beserta daftar cek verifikasi mandiri sebelum respons dikirim.',
+      ];
+      if (conciseness === 'detailed') {
+        baseSteps.push('5. Parameterisasi Variabel & Few-Shot Calibration: Sediakan variabel dinamis ({{variable}}) serta contoh pasangan input-output berstandar emas.');
+      }
+      instructions = baseSteps.join('\n');
+      constraints = DOMAIN_PRESETS.meta_prompting.constraints;
+      outputFormat = DOMAIN_PRESETS.meta_prompting.outputFormat;
+      tip = 'Domain System Meta-Prompting aktif: Prompt mengunci hierarki instruksi, kontrak skema output, dan pertahanan anti-injeksi.';
+    } else if (DOMAIN_CATALOG[domainKey]) {
+      const catPreset = DOMAIN_CATALOG[domainKey];
+      const specFocus = (catPreset.category === 'engineering' || catPreset.category === 'ai_agents') && detectedStackStr
+        ? ` dengan fokus ${detectedStackStr}`
+        : '';
+      role = `${catPreset.role}${specFocus}`;
+      context = `${catPreset.context}\n\nKebutuhan spesifik pengguna:\n"${cleanRaw}"`;
+      instructions = catPreset.instructions;
+      if (conciseness === 'detailed') {
+        instructions += '\n5. Audit Kualitas & Variasi Skenario: Sertakan analisis risiko/edge cases utama serta contoh penerapan konkret yang siap dieksekusi.';
+      }
+      constraints = catPreset.constraints;
+      outputFormat = catPreset.outputFormat;
+      const recArch = PROMPT_ARCHITECTURES[catPreset.recommendedArch];
+      const archNote = recArch ? ` (Rekomendasi Arsitektur: ${recArch.shortLabel})` : '';
+      tip = `Domain ${catPreset.label} aktif${archNote}: 5 Pilar telah disesuaikan dengan kebutuhan spesifik Anda.`;
+    } else {
+      role = 'Konsultan Pakar Utama & Spesialis Pemecahan Masalah Strategis dengan pengalaman mendalam lintas disiplin dalam merancang solusi berstandar industri.';
+      context = `Menyelesaikan permintaan dan mencapai objektif berikut secara tuntas, presisi, dan terstruktur:\n"${cleanRaw}"`;
+      const baseSteps = [
+        '1. Pemetaan Kebutuhan & Ruang Lingkup: Identifikasi sasaran utama, parameter kunci, serta asumsi dasar yang diperlukan agar solusi tepat sasaran.',
+        '2. Penyusunan Solusi Inti Secara Sistematis: Kembangkan solusi langkah demi langkah secara logis, mendalam, dan langsung dapat dipraktikkan.',
+        '3. Penanganan Kasus Khusus & Kualitas: Antisipasi potensi kendala (edge cases) dan berikan solusi mitigasinya secara konkret.',
+        '4. Verifikasi & Ringkasan Eksekutif: Pastikan seluruh poin permintaan telah terjawab tuntas tanpa bagian yang terlewat.',
+      ];
+      if (conciseness === 'detailed') {
+        baseSteps.push('5. Contoh Aplikasi Konkret: Sertakan contoh implementasi nyata atau studi kasus singkat yang memperjelas eksekusi solusi.');
+      }
+      instructions = baseSteps.join('\n');
+      constraints = [
+        '- DILARANG menggunakan basa-basi atau kalimat pembuka/penutup klise ("Tentu, berikut jawabannya", "Semoga membantu").',
+        '- Hindari penjelasan normatif yang bertele-tele; gunakan bahasa yang padat, tegas, dan berorientasi tindakan.',
+        '- Jangan berasumsi tanpa dasar; nyatakan setiap asumsi penting secara eksplisit di awal.',
+      ].join('\n');
+      outputFormat = [
+        '- Gunakan format Markdown terstruktur dengan sub-judul (heading), poin-poin tajam, dan penekanan kata kunci.',
+        '- Sajikan perbandingan atau parameter kompleks dalam bentuk Tabel.',
+        '- Akhiri dengan Checklist Tindakan Praktis (Actionable Checklist).',
+      ].join('\n');
+      tip = 'Tip: Tambahkan detail spesifik seperti target audiens, teknologi, atau batasan metrik pada ide mentah untuk mempertajam hasil.';
+    }
+  } else {
+    // English Language Synthesis
+    role = `Principal Domain Architect & Senior Staff Specialist (${domainKey.replace('_', ' ').toUpperCase()}) with 15+ years of production experience.`;
+    context = `Deliver a rigorous, production-grade solution for the following objective:\n"${cleanRaw}"`;
+    const baseSteps = [
+      '1. Scope & Contract Definition: Deconstruct core requirements, input/output invariants, and critical technical or operational assumptions.',
+      '2. Architectural & Analytical Synthesis: Formulate a clean, modular, high-leverage solution grounded in first principles and industry best practices.',
+      '3. Complete Execution & Edge-Case Handling: Provide full implementation details, concrete mechanisms, and explicit handling of failure modes.',
+      '4. Verification & Quality Audit: Validate completeness against all stated objectives and provide an actionable verification checklist.',
+    ];
+    if (conciseness === 'detailed') {
+      baseSteps.push('5. Performance & Trade-off Matrix: Document key architectural trade-offs, scalability considerations, and optimization levers.');
+    }
+    instructions = baseSteps.join('\n');
+    constraints = [
+      '- Do NOT include conversational filler, preambles, or sign-offs (e.g., "Sure!", "Here is the solution", "Hope this helps").',
+      '- Do NOT truncate code or critical steps with lazy placeholders or "// TODO" comments.',
+      '- Avoid vague generalizations; every recommendation must be specific, measurable, and directly actionable.',
+    ].join('\n');
+    outputFormat = [
+      '- Structured Markdown with clear hierarchical headings, concise bullet points, and comparison tables where appropriate.',
+      '- Complete, copy-ready artifacts (code blocks, schemas, or execution playbooks).',
+      '- Final Verification Checklist confirming all constraints are satisfied.',
+    ].join('\n');
+    tip = `Domain [${domainKey}] synthesized in English with anti-slop guardrails and structured verification.`;
+  }
+
+  const cleanRole = sanitizeAntiSlop(role);
+  const cleanContext = sanitizeAntiSlop(context);
+  const cleanInstructions = sanitizeAntiSlop(instructions);
+  const cleanConstraints = sanitizeAntiSlop(constraints);
+  const cleanOutput = sanitizeAntiSlop(outputFormat);
+
+  // Populate DOM Editor Fields if running in browser (respecting locked pillars)
+  if (hasDOM) {
+    const roleEl = document.getElementById('blockRole');
+    const ctxEl = document.getElementById('blockContext');
+    const instEl = document.getElementById('blockInstructions');
+    const conEl = document.getElementById('blockConstraints');
+    const outEl = document.getElementById('blockOutput');
+
+    if (roleEl && !locked.role) roleEl.value = cleanRole;
+    if (ctxEl && !locked.context) ctxEl.value = cleanContext;
+    if (instEl && !locked.instructions) instEl.value = cleanInstructions;
+    if (conEl && !locked.constraints) conEl.value = cleanConstraints;
+    if (outEl && !locked.output) outEl.value = cleanOutput;
+
+    state.currentPrompt = {
+      role: (roleEl ? roleEl.value : cleanRole),
+      context: (ctxEl ? ctxEl.value : cleanContext),
+      instructions: (instEl ? instEl.value : cleanInstructions),
+      constraints: (conEl ? conEl.value : cleanConstraints),
+      outputSchema: (outEl ? outEl.value : cleanOutput),
+      outputFormat: (outEl ? outEl.value : cleanOutput),
+    };
+
+    showAiTip(tip);
+    compileFinalPrompt();
+  } else {
+    state.currentPrompt = {
+      role: cleanRole,
+      context: cleanContext,
+      instructions: cleanInstructions,
+      constraints: cleanConstraints,
+      outputSchema: cleanOutput,
+      outputFormat: cleanOutput,
+    };
+  }
+
+  return {
+    domain: domainKey,
+    role: cleanRole,
+    context: cleanContext,
+    instructions: cleanInstructions,
+    constraints: cleanConstraints,
+    outputSchema: cleanOutput,
+    outputFormat: cleanOutput,
+    persona: cleanRole,
+    task: cleanInstructions,
+    format: cleanOutput,
+    tip,
+    explanation: tip,
+  };
+}
+
+// ============================================================================
+// LOCKED PILLARS PAYLOAD EXTRACTOR (String Hygiene for Backend Endpoints)
+// ============================================================================
+function getLockedPillarsPayload() {
+  const payload = {};
+  const elementMap = {
+    role: 'blockRole',
+    context: 'blockContext',
+    instructions: 'blockInstructions',
+    constraints: 'blockConstraints',
+    output: 'blockOutput',
+  };
+  if (state.lockedPillars) {
+    for (const [key, isLocked] of Object.entries(state.lockedPillars)) {
+      if (isLocked) {
+        const el = document.getElementById(elementMap[key]);
+        const textVal = el ? el.value.trim() : '';
+        if (textVal) {
+          payload[key] = textVal;
+          if (key === 'output') {
+            payload.output_schema = textVal;
+          }
+        }
+      }
+    }
+  }
+  return payload;
+}
+
+// ============================================================================
+// CORE ENGINE 2: GENERATE MASTER PROMPT (Antigravity CLI + Cloud APIs + Heuristic)
+// ============================================================================
+const CLI_FALLBACK_TOAST_MAP = {
+  cli_invalid_model: 'Model CLI tidak valid — kosongkan kotak Model untuk default agy. Diracik via Local Heuristic.',
+  cli_timeout: 'Antigravity CLI timeout — diracik via Local Heuristic Engine.',
+  cli_busy: 'Antigravity CLI sedang memproses antrean lain — diracik via Local Heuristic.',
+  cli_not_found: 'Antigravity CLI (agy.exe) tidak ditemukan — diracik via Local Heuristic.',
+  cli_parse_error: 'Format respons CLI tidak valid — diracik via Local Heuristic Engine.',
+};
+
+function getCliFallbackToastMessage(data) {
+  const payload = data && typeof data === 'object' ? data : {};
+  const code = typeof payload.fallback_code === 'string' ? payload.fallback_code.trim().toLowerCase() : '';
+  if (code && CLI_FALLBACK_TOAST_MAP[code]) {
+    return CLI_FALLBACK_TOAST_MAP[code];
+  }
+
+  const reason = typeof payload.fallback_reason === 'string' ? payload.fallback_reason.trim() : '';
+  if (reason) {
+    if (!code) {
+      const lower = reason.toLowerCase();
+      if (lower.includes('model') && (lower.includes('tidak valid') || lower.includes('invalid') || lower.includes('unknown'))) {
+        return CLI_FALLBACK_TOAST_MAP.cli_invalid_model;
+      }
+      if (lower.includes('timeout') || lower.includes('waktu tunggu') || lower.includes('timed out')) {
+        return CLI_FALLBACK_TOAST_MAP.cli_timeout;
+      }
+      if (lower.includes('antrean') || lower.includes('sibuk') || lower.includes('busy')) {
+        return CLI_FALLBACK_TOAST_MAP.cli_busy;
+      }
+      if (lower.includes('tidak ditemukan') || lower.includes('not found') || lower.includes('tidak terdeteksi')) {
+        return CLI_FALLBACK_TOAST_MAP.cli_not_found;
+      }
+      if (lower.includes('diparse') || lower.includes('parse') || lower.includes('json')) {
+        return CLI_FALLBACK_TOAST_MAP.cli_parse_error;
+      }
+    }
+    return `Fallback Local Heuristic: ${reason.slice(0, 90)}`;
+  }
+
+  return 'Antigravity CLI tidak tersedia — diracik via Local Heuristic Engine.';
+}
+
+async function generateMasterPrompt() {
+  const rawEl = document.getElementById('rawInput');
+  const rawText = rawEl ? rawEl.value.trim() : '';
+  if (!rawText) {
+    showToast('Ketik ide mentah terlebih dahulu di kotak nomor 1!');
+    if (rawEl) rawEl.focus();
+    return;
+  }
+
+  const providerEl = document.getElementById('apiProvider');
+  const apiKeyEl = document.getElementById('apiKeyInput');
+  const modelEl = document.getElementById('modelNameInput');
+  const langEl = document.getElementById('outputLang');
+  const reasoningEl = document.getElementById('reasoningMode');
+  const concisenessEl = document.getElementById('promptConciseness');
+  const presetEl = document.getElementById('presetSelect');
+  const archEl = document.getElementById('targetArchSelect');
+
+  const provider = providerEl ? providerEl.value : 'antigravity_cli';
+  const apiKey = apiKeyEl ? apiKeyEl.value.trim() : '';
+  const rawModel = modelEl ? modelEl.value.trim() : '';
+  let model = rawModel;
+  if (provider === 'antigravity_cli') {
+    model = normalizeAgyModelName(rawModel);
+    if (modelEl && modelEl.value !== model) {
+      modelEl.value = model;
+      saveSettings();
+    }
+  }
+  const lang = langEl ? langEl.value : 'id';
+  const reasoning = reasoningEl ? reasoningEl.value : 'cot';
+  const conciseness = concisenessEl ? concisenessEl.value : 'sharp';
+  const preset = presetEl ? presetEl.value : 'general';
+  const targetArch = resolveArchitectureId(archEl ? archEl.value : state.targetArch);
+  const archSpec = PROMPT_ARCHITECTURES[targetArch] || PROMPT_ARCHITECTURES.standard_5pillar;
+
+  // Instant Local Heuristic Mode
+  if (provider === 'heuristic') {
+    setGeneratingState(true, 'Meracik (Heuristic)...');
+    setTimeout(() => {
+      generateWithLocalHeuristics(rawText);
+      setGeneratingState(false);
+      showToast('Master Prompt berhasil diracik!');
+    }, 120);
+    return;
+  }
+
+  // Local Antigravity CLI Backend Mode (No API Key Needed!)
+  if (provider === 'antigravity_cli') {
+    // Prevent aborting & spawning concurrent agy.exe processes that exhaust _CLI_SEMAPHORE(2)
+    if (activeGenerateController) {
+      showToast('Antigravity CLI sedang memproses prompt sebelumnya, mohon tunggu sebentar...');
+      return;
+    }
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : {};
+    activeGenerateController = controller;
+    setGeneratingState(true, 'Meracik via Antigravity CLI...');
+    try {
+      const formatEl = document.getElementById('outputFormatMode');
+      const formatMode = formatEl ? formatEl.value : 'markdown';
+      const response = await fetch('/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          raw_input: rawText,
+          raw_idea: rawText,
+          lang,
+          reasoning,
+          conciseness,
+          preset,
+          target_architecture: targetArch,
+          architecture: targetArch,
+          format_mode: formatMode,
+          model,
+          locked_pillars: getLockedPillarsPayload(),
+        }),
+        signal: controller && controller.signal ? controller.signal : undefined,
+      });
+
+      const data = await response.json();
+      if (!response.ok || !(data.ok || data.success)) {
+        throw new Error(data.error || `Server error (${response.status})`);
+      }
+
+      const result = data.data || data.prompt || {};
+      const cleanRole = sanitizeAntiSlop(result.role || result.persona || '');
+      const cleanContext = sanitizeAntiSlop(result.context || '');
+      const cleanInstructions = sanitizeAntiSlop(result.instructions || result.task || '');
+      const cleanConstraints = sanitizeAntiSlop(result.constraints || '');
+      const cleanOutput = sanitizeAntiSlop(
+        result.output_format || result.output_schema || result.outputSchema || result.format || ''
+      );
+      const cleanTip = result.tip || result.explanation || '';
+
+      const locked = state.lockedPillars || {};
+      const roleEl = document.getElementById('blockRole');
+      const ctxEl = document.getElementById('blockContext');
+      const instEl = document.getElementById('blockInstructions');
+      const conEl = document.getElementById('blockConstraints');
+      const outEl = document.getElementById('blockOutput');
+
+      if (roleEl && !locked.role) roleEl.value = cleanRole;
+      if (ctxEl && !locked.context) ctxEl.value = cleanContext;
+      if (instEl && !locked.instructions) instEl.value = cleanInstructions;
+      if (conEl && !locked.constraints) conEl.value = cleanConstraints;
+      if (outEl && !locked.output) outEl.value = cleanOutput;
+
+      state.currentPrompt = {
+        role: roleEl ? roleEl.value : cleanRole,
+        context: ctxEl ? ctxEl.value : cleanContext,
+        instructions: instEl ? instEl.value : cleanInstructions,
+        constraints: conEl ? conEl.value : cleanConstraints,
+        outputSchema: outEl ? outEl.value : cleanOutput,
+        outputFormat: outEl ? outEl.value : cleanOutput,
+      };
+
+      if (data.engine === 'antigravity_cli' || data.engine === 'antigravity') {
+        const elapsed = data.elapsed_sec ? ` dalam ${data.elapsed_sec}d` : '';
+        showAiTip(
+          `<strong>Antigravity CLI Engine (${escapeHtml(data.model_used || 'default')}${elapsed}):</strong> ${escapeHtml(cleanTip || 'Prompt telah dioptimalkan secara mendalam oleh LLM Antigravity.')}`
+        );
+        showToast('Master Prompt berhasil diracik oleh Antigravity CLI!');
+      } else {
+        // Server gracefully fell back to heuristic
+        showAiTip(
+          `<strong>Fallback ke Local Heuristic:</strong> ${escapeHtml(data.fallback_reason || data.note || '')}<br/>${escapeHtml(cleanTip)}`
+        );
+        showToast(getCliFallbackToastMessage(data));
+      }
+
+      compileFinalPrompt();
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      console.warn('Backend /api/generate tidak terjangkau, fallback ke heuristic:', err);
+      generateWithLocalHeuristics(rawText);
+      showAiTip(`<strong>Catatan Koneksi Lokal:</strong> Server lokal tidak merespons (${escapeHtml(err.message)}). Prompt tetap berhasil diracik menggunakan <em>Local 5-Pillar Heuristic Engine</em>.`);
+      showToast('Diracik dengan Local Heuristic Engine.');
+    } finally {
+      if (activeGenerateController === controller) {
+        activeGenerateController = null;
+      }
+      setGeneratingState(false);
+    }
+    return;
+  }
+
+  // Cloud API Providers (Gemini / OpenAI / OpenRouter)
+  if (!apiKey) {
+    showToast('API Key kosong — beralih ke Antigravity CLI / Local Heuristic');
+    generateWithLocalHeuristics(rawText);
+    return;
+  }
+
+  // Cancel previous in-flight generate request if user re-triggered
+  if (activeGenerateController) {
+    try {
+      if (typeof activeGenerateController.abort === 'function') {
+        activeGenerateController.abort();
+      }
+    } catch (_) {}
+  }
+  const cloudController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  activeGenerateController = cloudController;
+
+  setGeneratingState(true, 'Meracik dengan Cloud AI...');
+
+  const archSpecificRules = [];
+  if (archSpec.reasoningPolicy === 'strip_cot') {
+    archSpecificRules.push('IMPORTANT: Target is a reasoning model. Do NOT include explicit Chain-of-Thought, "think step-by-step", or <thinking> directives in ANY field.');
+  } else if (archSpec.id === 'claude_fable_5_2') {
+    archSpecificRules.push('Claude Fable 5.2 Focus: Explain the rationale ("The Why") clearly, state a verifiable Definition of Done, use principle-based scope boundaries, and emphasize end-to-end outcome ownership.');
+  } else if (archSpec.id === 'claude_sonnet_4_6' || archSpec.id === 'claude_opus_4_6') {
+    archSpecificRules.push('Claude 4.6 Focus: Keep grounding context crisp for context-first prompt caching, write calm explicit directives with rationale behind constraints, and define measurable success criteria.');
+  } else if (archSpec.id === 'gemini_4_hydrogen') {
+    archSpecificRules.push('Gemini 4 Hydrogen Focus: Keep directives ultra-concise, imperative, action-first, and low-latency with an exact output template and zero verbose reasoning scaffolding.');
+  } else if (archSpec.id.startsWith('gemini_4_')) {
+    archSpecificRules.push('Gemini 4 Focus: Anchor grounding context first (1M cache prefix), separate evidence from instructions, enforce strict anti-hallucination rules, and specify a deterministic output contract.');
+  }
+
+  const systemMetaPrompt = `You are a Principal Prompt Architect & AI Alignment Specialist.
+Transform the user's raw idea into a highly rigorous, production-grade 5-Pillar Master Prompt.
+Target output language for the generated blocks: ${lang === 'id' ? 'Indonesian (Bahasa Indonesia)' : 'English'}.
+Conciseness preference: ${conciseness === 'sharp' ? 'Sharp, dense, zero fluff, high token efficiency' : 'Comprehensive, detailed, thorough'}.
+Domain preset context: ${preset}.
+Target prompt architecture: ${archSpec.label} (${archSpec.id}).
+Architecture guidance: ${archSpec.llmGuidance}
+${archSpecificRules.join('\n')}
+
+Respond ONLY with a valid JSON object matching this exact schema (no markdown fences around the JSON, no conversational preamble):
+{
+  "role": "Detailed expert persona, domain seniority, and mental models",
+  "context": "Clear background context, primary mission objective, and success criteria",
+  "instructions": "Numbered step-by-step execution instructions (1. ... \\n2. ... \\n3. ...)",
+  "constraints": "Strict bulleted negative constraints & anti-hallucination guardrails (- ... \\n- ...)",
+  "output_format": "Exact output structure, formatting rules, and verification checklist (- ... \\n- ...)",
+  "tip": "1 short actionable tip for the user on what extra variable they could add"
+}`;
+
+  try {
+    const aiResponseText = await callLLMProvider({
+      provider,
+      apiKey,
+      model,
+      systemPrompt: systemMetaPrompt,
+      userPrompt: `Raw user request:\n"""\n${rawText}\n"""`,
+      jsonMode: true,
+    });
+
+    const parsed = parseAIJsonResponse(aiResponseText);
+    const locked = state.lockedPillars || {};
+    const roleEl = document.getElementById('blockRole');
+    const ctxEl = document.getElementById('blockContext');
+    const instEl = document.getElementById('blockInstructions');
+    const conEl = document.getElementById('blockConstraints');
+    const outEl = document.getElementById('blockOutput');
+
+    if (roleEl && !locked.role) roleEl.value = sanitizeAntiSlop(parsed.role || '');
+    if (ctxEl && !locked.context) ctxEl.value = sanitizeAntiSlop(parsed.context || '');
+    if (instEl && !locked.instructions) instEl.value = sanitizeAntiSlop(parsed.instructions || '');
+    if (conEl && !locked.constraints) conEl.value = sanitizeAntiSlop(parsed.constraints || '');
+    if (outEl && !locked.output) outEl.value = sanitizeAntiSlop(parsed.output_format || '');
+
+    state.currentPrompt = {
+      role: roleEl ? roleEl.value : '',
+      context: ctxEl ? ctxEl.value : '',
+      instructions: instEl ? instEl.value : '',
+      constraints: conEl ? conEl.value : '',
+      outputSchema: outEl ? outEl.value : '',
+      outputFormat: outEl ? outEl.value : '',
+    };
+
+    if (parsed.tip) {
+      showAiTip(`<strong>Saran Optimasi AI:</strong> ${escapeHtml(parsed.tip)}`);
+    }
+    compileFinalPrompt();
+    showToast('Master Prompt berhasil diracik dengan Cloud AI!');
+  } catch (err) {
+    console.error('AI Generation Error:', err);
+    generateWithLocalHeuristics(rawText);
+    showToast(`Cloud API gagal (${err.message}). Dialihkan ke Heuristic Engine.`);
+  } finally {
+    if (activeGenerateController === cloudController) {
+      activeGenerateController = null;
+    }
+    setGeneratingState(false);
+  }
+}
+
+// ============================================================================
+// OUTPUT FORMAT RENDERERS (Markdown | XML | Clean Plain Text)
+// ============================================================================
+function getReasoningDirective(reasoning, lang) {
+  if (lang === 'id') {
+    if (reasoning === 'cot') {
+      return 'Sebelum memberikan solusi akhir, uraikan alur penalaran secara sistematis langkah demi langkah (Chain-of-Thought) untuk memvalidasi setiap asumsi.';
+    }
+    if (reasoning === 'first_principles') {
+      return 'Gunakan pendekatan First Principles Thinking: bedah masalah hingga ke kebenaran fundamental paling dasar sebelum membangun solusi dari nol.';
+    }
+    if (reasoning === 'critic') {
+      return 'Terapkan protokol Draft-Critique-Refine: (1) Susun draf solusi awal, (2) Kritik kelemahan/celah logika pada draf tersebut secara tajam, lalu (3) Sajikan versi akhir yang telah disempurnakan.';
+    }
+  } else {
+    if (reasoning === 'cot') {
+      return 'Think step-by-step (Chain-of-Thought) to validate all assumptions and edge cases before presenting the final solution.';
+    }
+    if (reasoning === 'first_principles') {
+      return 'Apply First Principles Thinking: break the problem down to its fundamental truths and reason up from there.';
+    }
+    if (reasoning === 'critic') {
+      return 'Apply a Self-Reflection Loop: draft the initial response, critically audit it for flaws or edge cases, and output the refined final version.';
+    }
+  }
+  return '';
+}
+
+function renderMarkdownFormat(blocks = {}, lang = 'en', reasoningDirective = '') {
+  if (!blocks || typeof blocks !== 'object') return '';
+  const role = blocks.role || blocks.persona || '';
+  const context = blocks.context || '';
+  const instructions = blocks.instructions || blocks.task || '';
+  const constraints = blocks.constraints || '';
+  const outVal = blocks.outputSchema || blocks.outputFormat || blocks.output || blocks.format || '';
+
+  const sections = [];
+  if (role) sections.push(`## 1. Role & Expertise\n${role}`);
+  if (context) sections.push(`## 2. Context & Objective\n${context}`);
+  if (instructions || (reasoningDirective && (role || context || constraints || outVal))) {
+    const instParts = [];
+    if (instructions) instParts.push(instructions);
+    if (reasoningDirective) {
+      const label = lang === 'id' ? '**Protokol Penalaran:**' : '**Reasoning Protocol:**';
+      instParts.push(`\n${label} ${reasoningDirective}`);
+    }
+    sections.push(`## 3. Step-by-Step Instructions\n${instParts.join('\n')}`);
+  }
+  if (constraints) sections.push(`## 4. Negative Constraints & Guardrails\n${constraints}`);
+  if (outVal) sections.push(`## 5. Output Schema & Verification\n${outVal}`);
+  return sections.join('\n\n');
+}
+
+function renderXmlFormat(blocks = {}, lang = 'en', reasoningDirective = '') {
+  const b = blocks && typeof blocks === 'object' ? blocks : {};
+  const role = b.role || b.persona || '';
+  const context = b.context || '';
+  const instructions = b.instructions || b.task || '';
+  const constraints = b.constraints || '';
+  const outVal = b.outputSchema || b.outputFormat || b.output || b.format || '';
+
+  const sections = [];
+  sections.push('<master_prompt>');
+  if (role) {
+    sections.push(`  <role>\n${indentLines(role, 4)}\n  </role>`);
+  }
+  if (context) {
+    sections.push(`  <context>\n${indentLines(context, 4)}\n  </context>`);
+  }
+  if (instructions || (reasoningDirective && (role || context || constraints || outVal))) {
+    const instParts = [];
+    if (instructions) instParts.push(instructions);
+    if (reasoningDirective) {
+      const label = lang === 'id' ? 'Protokol Penalaran:' : 'Reasoning Protocol:';
+      instParts.push(`${label} ${reasoningDirective}`);
+    }
+    sections.push(`  <instructions>\n${indentLines(instParts.join('\n\n'), 4)}\n  </instructions>`);
+  }
+  if (constraints) {
+    sections.push(`  <constraints>\n${indentLines(constraints, 4)}\n  </constraints>`);
+  }
+  if (outVal) {
+    sections.push(`  <output_schema>\n${indentLines(outVal, 4)}\n  </output_schema>`);
+  }
+  sections.push('</master_prompt>');
+  return sections.join('\n');
+}
+
+function renderPlainFormat(blocks = {}, lang = 'en', reasoningDirective = '') {
+  if (!blocks || typeof blocks !== 'object') return '';
+  const role = blocks.role || blocks.persona || '';
+  const context = blocks.context || '';
+  const instructions = blocks.instructions || blocks.task || '';
+  const constraints = blocks.constraints || '';
+  const outVal = blocks.outputSchema || blocks.outputFormat || blocks.output || blocks.format || '';
+
+  const sections = [];
+  if (role) sections.push(`ROLE & EXPERTISE:\n${role}`);
+  if (context) sections.push(`CONTEXT & OBJECTIVE:\n${context}`);
+  if (instructions || (reasoningDirective && (role || context || constraints || outVal))) {
+    const instParts = [];
+    if (instructions) instParts.push(instructions);
+    if (reasoningDirective) {
+      const label = lang === 'id' ? 'Protokol Penalaran:' : 'Reasoning Protocol:';
+      instParts.push(`${label} ${reasoningDirective}`);
+    }
+    sections.push(`STEP-BY-STEP INSTRUCTIONS:\n${instParts.join('\n\n')}`);
+  }
+  if (constraints) sections.push(`CONSTRAINTS & GUARDRAILS:\n${constraints}`);
+  if (outVal) sections.push(`OUTPUT SCHEMA & VERIFICATION:\n${outVal}`);
+  return sections.join('\n\n---\n\n');
+}
+
+function indentLines(text, spaces = 2) {
+  const pad = ' '.repeat(spaces);
+  return String(text || '')
+    .split('\n')
+    .map((line) => (line.trim() ? pad + line : ''))
+    .join('\n');
+}
+
+function getFormattedMasterPrompt(formatModeOverride = null, archOverride = null) {
+  const hasDOM = typeof document !== 'undefined';
+  const roleEl = hasDOM ? document.getElementById('blockRole') : null;
+  const ctxEl = hasDOM ? document.getElementById('blockContext') : null;
+  const instEl = hasDOM ? document.getElementById('blockInstructions') : null;
+  const conEl = hasDOM ? document.getElementById('blockConstraints') : null;
+  const outEl = hasDOM ? document.getElementById('blockOutput') : null;
+  const rawEl = hasDOM ? document.getElementById('rawInput') : null;
+
+  let blocks;
+  if (roleEl || ctxEl || instEl || conEl || outEl) {
+    const outText = sanitizeAntiSlop(outEl ? outEl.value : '');
+    blocks = {
+      role: sanitizeAntiSlop(roleEl ? roleEl.value : ''),
+      context: sanitizeAntiSlop(ctxEl ? ctxEl.value : ''),
+      instructions: sanitizeAntiSlop(instEl ? instEl.value : ''),
+      constraints: sanitizeAntiSlop(conEl ? conEl.value : ''),
+      outputFormat: outText,
+      outputSchema: outText,
+    };
+    state.currentPrompt = blocks;
+  } else if (state.currentPrompt && typeof state.currentPrompt === 'object') {
+    const cp = state.currentPrompt;
+    const outText = sanitizeAntiSlop(cp.outputSchema || cp.outputFormat || cp.output || cp.format || '');
+    blocks = {
+      role: sanitizeAntiSlop(cp.role || cp.persona || ''),
+      context: sanitizeAntiSlop(cp.context || ''),
+      instructions: sanitizeAntiSlop(cp.instructions || cp.task || ''),
+      constraints: sanitizeAntiSlop(cp.constraints || ''),
+      outputFormat: outText,
+      outputSchema: outText,
+    };
+  } else {
+    blocks = { role: '', context: '', instructions: '', constraints: '', outputFormat: '', outputSchema: '' };
+  }
+
+  const langEl = hasDOM ? document.getElementById('outputLang') : null;
+  const reasoningEl = hasDOM ? document.getElementById('reasoningMode') : null;
+  const formatEl = hasDOM ? document.getElementById('outputFormatMode') : null;
+  const archEl = hasDOM ? document.getElementById('targetArchSelect') : null;
+
+  const lang = langEl ? langEl.value : 'id';
+  const reasoning = reasoningEl ? reasoningEl.value : 'direct';
+  const rawFormat = formatModeOverride !== null && formatModeOverride !== undefined
+    ? String(formatModeOverride)
+    : (formatEl ? formatEl.value : (state.formatMode || 'markdown'));
+  const formatMode = String(rawFormat || 'markdown').trim().toLowerCase();
+  const rawArch = archOverride !== null && archOverride !== undefined
+    ? String(archOverride)
+    : (archEl ? archEl.value : (state.targetArch || 'standard_5pillar'));
+  const archId = resolveArchitectureId(rawArch);
+  const reasoningDirective = reasoningEl ? getReasoningDirective(reasoning, lang) : '';
+
+  if (archId === 'standard_5pillar') {
+    if (formatMode === 'xml') {
+      return renderXmlFormat(blocks, lang, reasoningDirective);
+    }
+    if (formatMode === 'plain') {
+      return renderPlainFormat(blocks, lang, reasoningDirective);
+    }
+    return renderMarkdownFormat(blocks, lang, reasoningDirective);
+  }
+
+  return renderArchitecturePrompt(archId, blocks, formatMode, {
+    lang,
+    reasoningDirective,
+    rawInput: rawEl ? rawEl.value : '',
+  });
+}
+
+// ============================================================================
+// COMPILER: ASSEMBLE 5 PILLARS INTO FINAL MASTER PROMPT & SCORE QUALITY
+// ============================================================================
+function scheduleCompileFinalPrompt(event) {
+  if (event && event.target && event.target.tagName === 'TEXTAREA') {
+    autoResizeTextarea(event.target);
+  }
+  if (typeof window === 'undefined' || typeof requestAnimationFrame === 'undefined') {
+    compileFinalPrompt();
+    return;
+  }
+  if (compileRafId) cancelAnimationFrame(compileRafId);
+  compileRafId = requestAnimationFrame(() => {
+    compileRafId = null;
+    compileFinalPrompt();
+  });
+}
+
+function compileFinalPrompt() {
+  if (typeof document === 'undefined') return;
+  const roleEl = document.getElementById('blockRole');
+  const ctxEl = document.getElementById('blockContext');
+  const instEl = document.getElementById('blockInstructions');
+  const conEl = document.getElementById('blockConstraints');
+  const outEl = document.getElementById('blockOutput');
+
+  const role = sanitizeAntiSlop(roleEl ? roleEl.value : '');
+  const context = sanitizeAntiSlop(ctxEl ? ctxEl.value : '');
+  const instructions = sanitizeAntiSlop(instEl ? instEl.value : '');
+  const constraints = sanitizeAntiSlop(conEl ? conEl.value : '');
+  const outputFormat = sanitizeAntiSlop(outEl ? outEl.value : '');
+
+  const compiled = getFormattedMasterPrompt();
+  const finalOutEl = document.getElementById('finalPromptOutput');
+  if (finalOutEl) {
+    finalOutEl.value = compiled;
+    autoResizeTextarea(finalOutEl);
+  }
+
+  // Update Annotated View
+  const setAnnot = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val || '-';
+  };
+  setAnnot('annotRole', role);
+  setAnnot('annotContext', context);
+  setAnnot('annotInstructions', instructions);
+  setAnnot('annotConstraints', constraints);
+  setAnnot('annotOutput', outputFormat);
+
+  syncFormatPills();
+  syncArchitectureUI();
+  updateMetricsAndScore({ role, context, instructions, constraints, outputFormat }, compiled);
+}
+
+function updateMetricsAndScore(blocks, compiledText) {
+  const words = compiledText.trim() ? compiledText.trim().split(/\s+/).length : 0;
+  const estTokens = Math.ceil(words * 1.35);
+
+  const wordBadge = document.getElementById('wordCountBadge');
+  const tokenBadge = document.getElementById('tokenEstimateBadge');
+  if (wordBadge) wordBadge.textContent = `${words} kata`;
+  if (tokenBadge) tokenBadge.textContent = `~${estTokens} token`;
+
+  // Calculate 5-pillar completeness score (each pillar worth 20%)
+  let score = 0;
+  if (blocks.role.length > 15) score += 20;
+  if (blocks.context.length > 20) score += 20;
+  if (blocks.instructions.length > 30) score += 20;
+  if (blocks.constraints.length > 15) score += 20;
+  if (blocks.outputFormat.length > 15) score += 20;
+
+  const bar = document.getElementById('qualityBar');
+  const badge = document.getElementById('qualityBadge');
+
+  if (bar) bar.style.width = `${score}%`;
+  if (badge) badge.textContent = `Skor Kualitas: ${score}%`;
+
+  if (bar && badge) {
+    if (score >= 80) {
+      bar.className = 'quality-bar quality-bar--high';
+      badge.className = 'quality-badge quality-badge--high';
+    } else if (score >= 40) {
+      bar.className = 'quality-bar quality-bar--mid';
+      badge.className = 'quality-badge quality-badge--mid';
+    } else {
+      bar.className = 'quality-bar quality-bar--low';
+      badge.className = 'quality-badge quality-badge--low';
+    }
+  }
+
+  // Interactive Quality Diagnostics & Auto-Fix Chips (delegated data-* handlers)
+  const diagContainer = document.getElementById('qualityDiagnostics');
+  if (diagContainer) {
+    bindQualityDiagnosticsDelegation();
+    const chips = [];
+    const hasGuardrail = /anti-halusinasi|anti-hallucination|dilarang|jangan|zero hallucination/i.test(blocks.constraints);
+    const hasChecklist = /checklist|verifikasi|kriteria|rubrik/i.test(blocks.outputFormat);
+
+    if (!hasGuardrail && blocks.constraints.length < 35) {
+      chips.push(`
+        <button type="button" data-diag-action="add_constraint" data-diag-rule="anti_hallucination" class="diag-chip diag-chip--rose" title="Tambahkan aturan anti-halusinasi otomatis">
+          <i data-lucide="plus" class="icon icon--xs"></i>
+          <span>+ Guardrail Anti-Halusinasi</span>
+        </button>
+      `);
+    }
+
+    if (!hasChecklist && blocks.outputFormat.length < 35) {
+      chips.push(`
+        <button type="button" data-diag-action="add_checklist" class="diag-chip diag-chip--amber" title="Tambahkan checklist verifikasi otomatis">
+          <i data-lucide="plus" class="icon icon--xs"></i>
+          <span>+ Checklist Verifikasi</span>
+        </button>
+      `);
+    }
+
+    // Detect {{variables}}
+    const varMatches = [...new Set((compiledText.match(/\{\{([a-zA-Z0-9_]+)\}\}/g) || []))];
+    if (varMatches.length > 0) {
+      chips.push(`
+        <span class="diag-chip diag-chip--indigo">
+          <i data-lucide="sliders" class="icon icon--xs"></i>
+          <span>${varMatches.length} Variabel Template</span>
+        </span>
+      `);
+    }
+
+    diagContainer.innerHTML = chips.join('');
+    if (typeof window !== 'undefined' && window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons({ root: diagContainer });
+    }
+  }
+}
+
+function addConstraintRule(type) {
+  const conEl = document.getElementById('blockConstraints');
+  if (!conEl) return;
+  const current = conEl.value.trim();
+  const rule = '- DILARANG mengarang fakta atau halusinasi informasi yang tidak terverifikasi (Zero Hallucination).';
+  if (current.includes(rule) || current.includes('Zero Hallucination')) return;
+  conEl.value = current ? `${current}\n${rule}` : rule;
+  scheduleCompileFinalPrompt();
+  autoResizeTextarea(conEl);
+  showToast('Guardrail Anti-Halusinasi ditambahkan!');
+}
+
+function addOutputChecklist() {
+  const outEl = document.getElementById('blockOutput');
+  if (!outEl) return;
+  const current = outEl.value.trim();
+  const checklist = '- Checklist Verifikasi: Lakukan self-audit keakuratan dan kelengkapan sebelum menyajikan respons akhir.';
+  if (current.includes(checklist) || current.includes('Checklist Verifikasi')) return;
+  outEl.value = current ? `${current}\n${checklist}` : checklist;
+  scheduleCompileFinalPrompt();
+  autoResizeTextarea(outEl);
+  showToast('Checklist Verifikasi ditambahkan!');
+}
+
+// ============================================================================
+// PILLAR ACTIONS: LOCKING & MODULAR SINGLE REGENERATION
+// ============================================================================
+function togglePillarLock(pillarKey) {
+  if (!state.lockedPillars) state.lockedPillars = {};
+  state.lockedPillars[pillarKey] = !state.lockedPillars[pillarKey];
+  const isLocked = state.lockedPillars[pillarKey];
+
+  const capKey = pillarKey.charAt(0).toUpperCase() + pillarKey.slice(1);
+  const pillarLabels = {
+    role: 'Peran & Persona',
+    context: 'Konteks & Objektif',
+    instructions: 'Langkah Kerja',
+    constraints: 'Batasan & Guardrails',
+    output: 'Format Output',
+  };
+  const pName = pillarLabels[pillarKey] || capKey;
+
+  if (typeof document !== 'undefined') {
+    const btnEl = document.getElementById(`btnLock${capKey}`);
+    const iconEl = document.getElementById(`iconLock${capKey}`);
+    const cardEl = document.getElementById(`cardPillar${capKey}`);
+    const badgeEl = document.getElementById(`badgeLock${capKey}`);
+
+    if (btnEl) {
+      btnEl.setAttribute('aria-pressed', isLocked ? 'true' : 'false');
+      btnEl.setAttribute('aria-label', isLocked ? `Buka kunci pilar ${pName}` : `Kunci pilar ${pName}`);
+      if (isLocked) {
+        btnEl.classList.add('is-locked');
+        btnEl.title = 'Pilar terkunci (klik untuk membuka kunci)';
+      } else {
+        btnEl.classList.remove('is-locked');
+        btnEl.title = 'Kunci pilar agar tidak tertimpa saat racik';
+      }
+    }
+
+    if (cardEl) {
+      if (isLocked) {
+        cardEl.classList.add('pillar-card-locked');
+      } else {
+        cardEl.classList.remove('pillar-card-locked');
+      }
+    }
+
+    if (badgeEl) {
+      if (isLocked) {
+        badgeEl.classList.remove('hidden');
+      } else {
+        badgeEl.classList.add('hidden');
+      }
+    }
+
+    if (iconEl && typeof lucide !== 'undefined') {
+      iconEl.setAttribute('data-lucide', isLocked ? 'lock' : 'unlock');
+      if (typeof lucide.createIcons === 'function') {
+        const rootEl = btnEl || iconEl.parentElement || iconEl;
+        lucide.createIcons({ root: rootEl });
+      }
+    }
+  }
+
+  showToast(isLocked ? `Pilar ${pName} dikunci (tidak tertimpa saat racik)` : `Pilar ${pName} dibuka`);
+  return isLocked;
+}
+
+function regenerateSinglePillar(pillarKey) {
+  if (typeof document === 'undefined') return;
+  const rawEl = document.getElementById('rawInput');
+  const rawText = rawEl ? rawEl.value.trim() : '';
+  if (!rawText) {
+    showToast('Ketik ide mentah terlebih dahulu untuk meracik pilar ini!');
+    return;
+  }
+
+  // Force unlock this pillar during single regeneration
+  const tempLocks = { ...(state.lockedPillars || {}) };
+  delete tempLocks[pillarKey];
+
+  const generated = generateWithLocalHeuristics(rawText, { lockedPillars: tempLocks });
+
+  let targetEl = null;
+  let newValue = '';
+  let pillarName = '';
+
+  if (pillarKey === 'role') {
+    targetEl = document.getElementById('blockRole');
+    newValue = generated.role;
+    pillarName = 'Peran & Persona';
+  } else if (pillarKey === 'context') {
+    targetEl = document.getElementById('blockContext');
+    newValue = generated.context;
+    pillarName = 'Konteks & Objektif';
+  } else if (pillarKey === 'instructions') {
+    targetEl = document.getElementById('blockInstructions');
+    newValue = generated.instructions;
+    pillarName = 'Langkah Kerja';
+  } else if (pillarKey === 'constraints') {
+    targetEl = document.getElementById('blockConstraints');
+    newValue = generated.constraints;
+    pillarName = 'Batasan & Guardrails';
+  } else if (pillarKey === 'output') {
+    targetEl = document.getElementById('blockOutput');
+    newValue = generated.outputSchema;
+    pillarName = 'Format Output';
+  }
+
+  if (targetEl) {
+    targetEl.value = newValue;
+    if (state.currentPrompt) {
+      if (pillarKey === 'role') state.currentPrompt.role = newValue;
+      if (pillarKey === 'context') state.currentPrompt.context = newValue;
+      if (pillarKey === 'instructions') state.currentPrompt.instructions = newValue;
+      if (pillarKey === 'constraints') state.currentPrompt.constraints = newValue;
+      if (pillarKey === 'output') {
+        state.currentPrompt.outputSchema = newValue;
+        state.currentPrompt.outputFormat = newValue;
+      }
+    }
+    compileFinalPrompt();
+    autoResizeTextarea(targetEl);
+    showToast(`Pilar ${pillarName} berhasil diracik ulang!`);
+  }
+}
+
+function togglePlatformDropdown() {
+  if (typeof document === 'undefined') return;
+  const menu = document.getElementById('platformMenu');
+  if (!menu) return;
+  if (typeof menu.togglePopover === 'function') {
+    try {
+      menu.togglePopover();
+      return;
+    } catch (_) {}
+  }
+  menu.classList.toggle('hidden');
+}
+
+function openInPlatform(platform) {
+  if (typeof document !== 'undefined') {
+    const menu = document.getElementById('platformMenu');
+    if (menu) {
+      if (typeof menu.hidePopover === 'function') {
+        try {
+          menu.hidePopover();
+        } catch (_) {}
+      } else {
+        menu.classList.add('hidden');
+      }
+    }
+  }
+
+  copyMasterPrompt();
+  const urls = {
+    chatgpt: 'https://chatgpt.com',
+    claude: 'https://claude.ai/new',
+    gemini: 'https://gemini.google.com/app',
+  };
+  const targetUrl = urls[platform] || 'https://chatgpt.com';
+  if (typeof window !== 'undefined') {
+    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+  }
+  showToast(`Prompt disalin! Membuka ${platform.toUpperCase()} di tab baru...`);
+}
+
+// ============================================================================
+// LIVE TESTER: EXECUTE MASTER PROMPT AGAINST ANTIGRAVITY CLI OR CLOUD AI
+// ============================================================================
+async function testPromptWithAI() {
+  const finalOutEl = document.getElementById('finalPromptOutput');
+  const compiledPrompt = finalOutEl ? finalOutEl.value.trim() : '';
+  if (!compiledPrompt) {
+    showToast('Master Prompt masih kosong!');
+    return;
+  }
+
+  const providerEl = document.getElementById('apiProvider');
+  const apiKeyEl = document.getElementById('apiKeyInput');
+  const modelEl = document.getElementById('modelNameInput');
+  const provider = providerEl ? providerEl.value : 'antigravity_cli';
+  const apiKey = apiKeyEl ? apiKeyEl.value.trim() : '';
+  const rawModel = modelEl ? modelEl.value.trim() : '';
+  let model = rawModel;
+  if (provider === 'antigravity_cli') {
+    model = normalizeAgyModelName(rawModel);
+    if (modelEl && modelEl.value !== model) {
+      modelEl.value = model;
+      saveSettings();
+    }
+  }
+
+  const section = document.getElementById('testResultSection');
+  const outputEl = document.getElementById('testResultOutput');
+  const btnTest = document.getElementById('btnTestPrompt');
+
+  if (section) {
+    section.classList.remove('hidden');
+    section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // Dynamic template variables {{variable}} substitution
+  const varMatches = [...new Set((compiledPrompt.match(/\{\{([a-zA-Z0-9_]+)\}\}/g) || []))];
+  const varForm = document.getElementById('testVariableForm');
+  const varFields = document.getElementById('testVariableFields');
+  const varCount = document.getElementById('testVariableCount');
+
+  let finalPromptToTest = compiledPrompt;
+
+  if (varMatches.length > 0 && varForm && varFields) {
+    varForm.classList.remove('hidden');
+    if (varCount) varCount.textContent = `${varMatches.length} parameter terdeteksi`;
+
+    const existingInputs = varFields.querySelectorAll('input[data-var]');
+    const existingVarNames = Array.from(existingInputs).map((i) => i.getAttribute('data-var'));
+    const needsRebuild = varMatches.some((v) => !existingVarNames.includes(v.replace(/[{}]/g, '')));
+
+    if (needsRebuild) {
+      varFields.innerHTML = varMatches
+        .map((v) => {
+          const name = v.replace(/[{}]/g, '');
+          return `
+            <div class="var-field-row">
+              <span class="var-field-key">{{${escapeHtml(name)}}}:</span>
+              <input type="text" data-var="${escapeHtml(name)}" placeholder="Nilai ${escapeHtml(name)}..." class="var-field-input" />
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    varFields.querySelectorAll('input[data-var]').forEach((input) => {
+      const varName = input.getAttribute('data-var');
+      const val = input.value.trim();
+      if (val) {
+        finalPromptToTest = finalPromptToTest.split(`{{${varName}}}`).join(val);
+      }
+    });
+  } else if (varForm) {
+    varForm.classList.add('hidden');
+  }
+
+  // Abort previous in-flight test request
+  if (activeTestController) {
+    try {
+      activeTestController.abort();
+    } catch (_) {}
+  }
+  activeTestController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+
+  // 1. Test directly with Local Antigravity CLI
+  if (provider === 'antigravity_cli' || (provider === 'heuristic' && antigravityCliStatus.available)) {
+    if (outputEl) outputEl.textContent = 'Menjalankan Master Prompt di Antigravity CLI lokal... Mohon tunggu...';
+    if (btnTest) btnTest.disabled = true;
+
+    try {
+      const res = await fetch('/api/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: finalPromptToTest,
+          model: normalizeAgyModelName(model),
+        }),
+        signal: activeTestController ? activeTestController.signal : undefined,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        const error = new Error(data.error || `HTTP ${res.status}`);
+        error.error_type = data.error_type;
+        throw error;
+      }
+      if (outputEl) outputEl.textContent = data.output || '(Tidak ada output teks)';
+      showToast(`Uji coba selesai (${data.elapsed_sec || 0}d)!`);
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      const isOffline = err.error_type === 'server_offline' || err instanceof TypeError || (err.message && err.message.toLowerCase().includes('fetch'));
+      const isTimeout = err.error_type === 'model_timeout' || (err.message && (err.message.toLowerCase().includes('timeout') || err.message.includes('120')));
+      if (isOffline) {
+        if (outputEl) {
+          outputEl.textContent = 'Gagal terhubung ke server/daemon lokal (Server Offline).\n\nPastikan server lokal aktif melalui run.bat pada port 8080.';
+        }
+        showToast('Gagal: Server lokal offline / tidak dapat dihubungi.');
+      } else if (isTimeout) {
+        if (outputEl) {
+          outputEl.textContent = `Eksekusi model timeout: ${err.message}\n\nModel sedang memproses konteks berat atau antrean sibuk.`;
+        }
+        showToast('Uji coba gagal: timeout melebihi batas 120 detik.');
+      } else {
+        if (outputEl) {
+          outputEl.textContent = `Gagal menjalankan uji coba via Antigravity CLI: ${err.message}`;
+        }
+        showToast(`Uji coba gagal: ${err.message}`);
+      }
+    } finally {
+      activeTestController = null;
+      if (btnTest) btnTest.disabled = false;
+    }
+    return;
+  }
+
+  // 2. If user is in pure Heuristic mode without CLI or Cloud API Key
+  if (provider === 'heuristic' || !apiKey) {
+    if (outputEl) {
+      outputEl.textContent = [
+        'Mode Saat Ini: Local Heuristic (Tanpa Cloud API Key)',
+        '',
+        'Untuk menguji eksekusi Master Prompt ini secara langsung di dalam aplikasi:',
+        '1. Pilih provider "Antigravity CLI (Local Zero-Key)" di pojok kanan atas (otomatis menggunakan agy.exe lokal tanpa API key), ATAU',
+        '2. Pilih Gemini / OpenAI / OpenRouter dan masukkan API Key Anda, ATAU',
+        '3. Klik tombol "Salin Prompt" (hijau) lalu tempelkan langsung ke ChatGPT, Claude, atau Gemini.',
+      ].join('\n');
+    }
+    if (section) section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
+
+  // 3. Test with Cloud API Provider
+  if (outputEl) outputEl.textContent = 'Menjalankan Master Prompt pada model Cloud AI... Mohon tunggu...';
+  if (btnTest) btnTest.disabled = true;
+
+  try {
+    const responseText = await callLLMProvider({
+      provider,
+      apiKey,
+      model,
+      systemPrompt: 'Follow the user Master Prompt instructions strictly and accurately.',
+      userPrompt: finalPromptToTest,
+      jsonMode: false,
+    });
+    if (outputEl) outputEl.textContent = responseText;
+    showToast('Eksekusi uji coba selesai!');
+  } catch (err) {
+    if (outputEl) outputEl.textContent = `Gagal menjalankan uji coba:\n${err.message}`;
+    showToast(`Uji coba gagal: ${err.message}`);
+  } finally {
+    if (btnTest) btnTest.disabled = false;
+  }
+}
+
+function closeTestResult() {
+  const section = document.getElementById('testResultSection');
+  if (section) {
+    section.classList.add('hidden');
+  }
+}
+
+function copyToClipboardSafe(text, onError) {
+  if (typeof navigator === 'undefined' || !navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+    if (typeof onError === 'function') onError();
+    return false;
+  }
+  try {
+    const result = navigator.clipboard.writeText(text);
+    if (result && typeof result.catch === 'function') {
+      result.catch(() => {
+        if (typeof onError === 'function') onError();
+      });
+    }
+    return true;
+  } catch (_) {
+    if (typeof onError === 'function') onError();
+    return false;
+  }
+}
+
+function copyTestResult() {
+  const outEl = document.getElementById('testResultOutput');
+  const text = outEl ? outEl.textContent : '';
+  if (!text) return;
+  if (copyToClipboardSafe(text, () => showToast('Gagal menyalin hasil uji ke Clipboard.'))) {
+    showToast('Hasil uji coba disalin!');
+  }
+}
+
+function autoRepairPromptFromTestResult() {
+  if (typeof document === 'undefined') return;
+  const testOutputEl = document.getElementById('testResultOutput');
+  const outputText = testOutputEl ? testOutputEl.textContent.trim() : '';
+  if (!outputText) {
+    showToast('Belum ada output hasil uji AI untuk dievaluasi. Uji prompt terlebih dahulu!');
+    return;
+  }
+
+  const conEl = document.getElementById('blockConstraints');
+  if (!conEl) return;
+
+  const currentConstraints = conEl.value.trim();
+  const lowerOutput = outputText.toLowerCase();
+  const addedRules = [];
+
+  // Check 1: Conversational filler detected
+  if (/(tentu|halo|semoga membantu|sure|here is|as an ai|certainly|let me know)/i.test(outputText)) {
+    const rule = '- DILARANG KERAS menyertakan kalimat pembuka, basa-basi, atau penutup klise ("Tentu", "Here is", "Semoga membantu"). Langsung ke solusi teknis.';
+    if (!currentConstraints.includes('basa-basi')) addedRules.push(rule);
+  }
+
+  // Check 2: Lazy placeholders / truncation detected
+  if (/(\/\/\s*todo|\.\.\.|\/\*.*implement.*\*\/|sesuaikan sendiri|tulis kode di sini)/i.test(outputText)) {
+    const rule = '- DILARANG memotong kode dengan komentar placeholder ("// TODO", "...", "sesuaikan sendiri"). Tulis seluruh implementasi secara lengkap dan utuh.';
+    if (!currentConstraints.includes('TODO')) addedRules.push(rule);
+  }
+
+  // Check 3: Lack of explicit error handling / edge cases
+  if (!lowerOutput.includes('try') && !lowerOutput.includes('catch') && !lowerOutput.includes('exception') && !lowerOutput.includes('error')) {
+    const rule = '- Wajib sertakan penanganan galat eksplisit (try-catch / error handling) dan validasi batas input (boundary checks).';
+    if (!currentConstraints.includes('try-catch') && !currentConstraints.includes('penanganan galat')) addedRules.push(rule);
+  }
+
+  // Check 4: General explanation without concrete code / tables
+  if (!outputText.includes('```') && !outputText.includes('|') && outputText.length > 200) {
+    const rule = '- Wajib sajikan solusi dalam bentuk blok kode utuh yang siap dieksekusi atau tabel terstruktur, bukan sekadar paragraf penjelasan konseptual.';
+    if (!currentConstraints.includes('blok kode utuh')) addedRules.push(rule);
+  }
+
+  if (addedRules.length === 0) {
+    const rule = '- Perketat ketepatan: Pastikan setiap langkah memiliki kriteria verifikasi yang teruji secara independen tanpa spekulasi.';
+    if (!currentConstraints.includes('kriteria verifikasi')) addedRules.push(rule);
+  }
+
+  const updatedConstraints = currentConstraints
+    ? `${currentConstraints}\n${addedRules.join('\n')}`
+    : addedRules.join('\n');
+
+  conEl.value = sanitizeAntiSlop(updatedConstraints);
+  if (state.currentPrompt) {
+    state.currentPrompt.constraints = conEl.value;
+  }
+  compileFinalPrompt();
+  autoResizeTextarea(conEl);
+  showToast(`Auto-Repair: Berhasil menyuntikkan ${addedRules.length} guardrail baru ke Pilar 4!`);
+}
+
+// ============================================================================
+// UNIVERSAL CLOUD LLM FETCHER (Gemini, OpenAI, OpenRouter)
+// ============================================================================
+async function callLLMProvider({ provider, apiKey, model, systemPrompt, userPrompt, jsonMode }) {
+  if (provider === 'gemini') {
+    const targetModel = model || 'gemini-2.5-flash';
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent`;
+    const payload = {
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+      generationConfig: {
+        temperature: 0.4,
+        ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
+      },
+    };
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const errBody = await res.text();
+      throw new Error(`Gemini API (${res.status}): ${errBody.slice(0, 120)}`);
+    }
+    const data = await res.json();
+    return data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  }
+
+  const isOpenRouter = provider === 'openrouter';
+  const endpoint = isOpenRouter
+    ? 'https://openrouter.ai/api/v1/chat/completions'
+    : 'https://api.openai.com/v1/chat/completions';
+  const targetModel = model || (isOpenRouter ? 'anthropic/claude-3.5-sonnet' : 'gpt-4o-mini');
+
+  const body = {
+    model: targetModel,
+    temperature: 0.4,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt },
+    ],
+    ...(jsonMode && !isOpenRouter ? { response_format: { type: 'json_object' } } : {}),
+  };
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const errBody = await res.text();
+    throw new Error(`${provider.toUpperCase()} API (${res.status}): ${errBody.slice(0, 120)}`);
+  }
+  const data = await res.json();
+  return data?.choices?.[0]?.message?.content || '';
+}
+
+function parseAIJsonResponse(rawText, fallbackRawInput = '') {
+  if (typeof rawText !== 'string') {
+    throw new Error('Tidak dapat mengekstrak format JSON valid: input bukan string.');
+  }
+  let cleaned = rawText.trim();
+  if (!cleaned) {
+    throw new Error('Tidak dapat mengekstrak format JSON valid: respons kosong.');
+  }
+
+  // Strip code fences if present
+  const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  if (fenceMatch && fenceMatch[1]) {
+    cleaned = fenceMatch[1].trim();
+  } else {
+    cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  }
+
+  const firstBrace = cleaned.indexOf('{');
+  if (firstBrace === -1) {
+    throw new Error('Tidak dapat mengekstrak format JSON valid dari respons AI.');
+  }
+  const lastBrace = cleaned.lastIndexOf('}');
+  const candidate = lastBrace > firstBrace ? cleaned.slice(firstBrace, lastBrace + 1) : cleaned.slice(firstBrace);
+
+  let parsedObj = null;
+
+  // Attempt 1: Standard JSON.parse (with trailing comma removal)
+  try {
+    const noTrailing = candidate.replace(/,\s*([}\]])/g, '$1');
+    parsedObj = JSON.parse(noTrailing);
+  } catch (_) {
+    // Attempt 2: Escape raw unescaped newlines inside quoted JSON string literals
+    try {
+      const escapedNewlines = candidate
+        .replace(/,\s*([}\]])/g, '$1')
+        .replace(/"((?:[^"\\]|\\.)*)"/g, (match, inner) => {
+          return '"' + inner.replace(/\r?\n/g, '\\n').replace(/\t/g, '\\t') + '"';
+        });
+      parsedObj = JSON.parse(escapedNewlines);
+    } catch (__) {
+      // Attempt 3: Key-value regex recovery for truncated JSON
+      const recovered = {};
+      const keyRegex = /"(role|persona|context|instructions|task|constraints|output_schema|outputSchema|output_format|outputFormat|format|tip|explanation)"\s*:\s*"((?:[^"\\]|\\.)*)(?:"|$)/gi;
+      let match;
+      while ((match = keyRegex.exec(candidate)) !== null) {
+        const key = match[1];
+        const val = match[2]
+          .replace(/\\n/g, '\n')
+          .replace(/\\"/g, '"')
+          .replace(/\\\\/g, '\\');
+        recovered[key] = val;
+      }
+      if (Object.keys(recovered).length > 0) {
+        parsedObj = recovered;
+      }
+    }
+  }
+
+  if (!parsedObj || typeof parsedObj !== 'object' || Array.isArray(parsedObj)) {
+    throw new Error('Tidak dapat mengekstrak format JSON valid dari respons AI.');
+  }
+
+  const rawRole = parsedObj.role || parsedObj.persona || '';
+  const rawContext = parsedObj.context || '';
+  const rawInst = parsedObj.instructions || parsedObj.task || '';
+  const rawConstraints = parsedObj.constraints || '';
+  const rawOutput =
+    parsedObj.outputSchema ||
+    parsedObj.output_schema ||
+    parsedObj.outputFormat ||
+    parsedObj.output_format ||
+    parsedObj.format ||
+    '';
+  const rawTip = parsedObj.tip || parsedObj.explanation || '';
+
+  const role = sanitizeAntiSlop(String(rawRole));
+  const context = sanitizeAntiSlop(String(rawContext));
+  const instructions = sanitizeAntiSlop(String(rawInst));
+  const constraints = sanitizeAntiSlop(String(rawConstraints));
+  const outputSchema = sanitizeAntiSlop(String(rawOutput));
+  const tip = sanitizeAntiSlop(String(rawTip));
+
+  return {
+    role,
+    context,
+    instructions,
+    constraints,
+    outputSchema,
+    output_schema: outputSchema,
+    outputFormat: outputSchema,
+    output_format: outputSchema,
+    persona: role,
+    task: instructions,
+    format: outputSchema,
+    tip,
+    explanation: tip,
+  };
+}
+
+// ============================================================================
+// UI HELPERS (View Switcher, Copy, Download, History, Toast)
+// ============================================================================
+function toggleOutputExpand(forceState) {
+  const nextExpanded = typeof forceState === 'boolean'
+    ? forceState
+    : !Boolean(state.isOutputExpanded);
+  state.isOutputExpanded = nextExpanded;
+
+  if (typeof document === 'undefined') return nextExpanded;
+
+  const workbench = typeof document.querySelector === 'function'
+    ? document.querySelector('.workbench')
+    : null;
+  if (workbench && workbench.classList) {
+    workbench.classList.toggle('is-output-expanded', nextExpanded);
+  }
+
+  const btn = document.getElementById('btnExpandOutput');
+  const label = document.getElementById('labelExpandOutput');
+  const icon = document.getElementById('iconExpandOutput');
+
+  if (btn) {
+    if (typeof btn.setAttribute === 'function') {
+      btn.setAttribute('aria-pressed', nextExpanded ? 'true' : 'false');
+    }
+    if (btn.classList) {
+      btn.classList.toggle('is-expanded', nextExpanded);
+    }
+    btn.title = nextExpanded
+      ? 'Kembali ke Tampilan Split (Alt+F / Esc)'
+      : 'Perluas Panel Output (Alt+F)';
+  }
+
+  if (label) {
+    label.textContent = nextExpanded ? 'Kecilkan' : 'Perluas';
+  }
+
+  if (icon && typeof icon.setAttribute === 'function') {
+    icon.setAttribute('data-lucide', nextExpanded ? 'minimize-2' : 'maximize-2');
+    if (typeof window !== 'undefined' && window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons({ root: btn || icon.parentElement || icon });
+    }
+  }
+
+  const finalOutEl = document.getElementById('finalPromptOutput');
+  if (finalOutEl) {
+    autoResizeTextarea(finalOutEl);
+  }
+
+  return nextExpanded;
+}
+
+function switchOutputView(mode) {
+  currentOutputView = mode;
+  const cleanContainer = document.getElementById('cleanViewContainer');
+  const annotContainer = document.getElementById('annotatedViewContainer');
+  const tabClean = document.getElementById('tabCleanView');
+  const tabAnnot = document.getElementById('tabAnnotatedView');
+
+  if (mode === 'clean') {
+    if (cleanContainer) cleanContainer.classList.remove('hidden');
+    if (annotContainer) annotContainer.classList.add('hidden');
+    if (tabClean) {
+      tabClean.classList.add('is-active');
+      tabClean.setAttribute('aria-selected', 'true');
+    }
+    if (tabAnnot) {
+      tabAnnot.classList.remove('is-active');
+      tabAnnot.setAttribute('aria-selected', 'false');
+    }
+  } else {
+    if (cleanContainer) cleanContainer.classList.add('hidden');
+    if (annotContainer) annotContainer.classList.remove('hidden');
+    if (tabAnnot) {
+      tabAnnot.classList.add('is-active');
+      tabAnnot.setAttribute('aria-selected', 'true');
+    }
+    if (tabClean) {
+      tabClean.classList.remove('is-active');
+      tabClean.setAttribute('aria-selected', 'false');
+    }
+  }
+}
+
+function copyMasterPrompt() {
+  const finalOutEl = document.getElementById('finalPromptOutput');
+  const text = (finalOutEl ? finalOutEl.value.trim() : '') || getFormattedMasterPrompt().trim();
+  if (!text) {
+    showToast('Belum ada prompt untuk disalin!');
+    return;
+  }
+  const copied = copyToClipboardSafe(text, () => {
+    showToast('Gagal menyalin ke Clipboard (periksa izin browser).');
+  });
+  if (!copied) return;
+  const formatEl = document.getElementById('outputFormatMode');
+  const fmtLabel = formatEl ? formatEl.value.toUpperCase() : 'MARKDOWN';
+  showToast(`Master Prompt (${fmtLabel}) berhasil disalin ke Clipboard!`);
+
+  // Tactile button visual confirmation ("Tersalin!" + checkmark icon)
+  const btn = document.getElementById('btnCopyPrompt');
+  const label = document.getElementById('btnCopyLabel');
+  const icon = document.getElementById('btnCopyIcon');
+  if (btn && label) {
+    const originalLabel = label.textContent;
+    label.textContent = 'Tersalin!';
+    btn.classList.add('btn-copy--copied');
+    if (icon) {
+      icon.setAttribute('data-lucide', 'check');
+      if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+        lucide.createIcons({ root: btn });
+      }
+    }
+    if (btn._copyTimeout) clearTimeout(btn._copyTimeout);
+    btn._copyTimeout = setTimeout(() => {
+      label.textContent = originalLabel;
+      btn.classList.remove('btn-copy--copied');
+      if (icon) {
+        icon.setAttribute('data-lucide', 'copy');
+        if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+          lucide.createIcons({ root: btn });
+        }
+      }
+      btn._copyTimeout = null;
+    }, 2000);
+  }
+}
+
+async function downloadPromptMarkdown() {
+  const finalOutEl = document.getElementById('finalPromptOutput');
+  const text = (finalOutEl ? finalOutEl.value.trim() : '') || getFormattedMasterPrompt().trim();
+  if (!text) {
+    showToast('Belum ada prompt untuk diunduh!');
+    return;
+  }
+  const timestamp = new Date().toISOString().slice(0, 10);
+  const filename = `master-prompt-${timestamp}.md`;
+
+  // Use native Windows Save Dialog when running inside pywebview desktop wrapper
+  if (
+    typeof window !== 'undefined' &&
+    window.pywebview &&
+    window.pywebview.api &&
+    typeof window.pywebview.api.export_markdown === 'function'
+  ) {
+    try {
+      const res = await window.pywebview.api.export_markdown(filename, text);
+      if (res && res.cancelled) {
+        return;
+      }
+      if (res && res.ok) {
+        showToast('Berkas .md berhasil disimpan!');
+        return;
+      }
+    } catch (err) {
+      console.warn('Native export_markdown gagal, fallback ke browser download:', err);
+    }
+  }
+
+  const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('Berkas .md berhasil diunduh!');
+}
+
+function setGeneratingState(isLoading, customLabel = 'Meracik...') {
+  const btn = document.getElementById('btnGenerate');
+  const text = document.getElementById('btnGenerateText');
+  const icon = document.getElementById('btnGenerateIcon');
+  if (!btn || !text || !icon) return;
+  if (isLoading) {
+    btn.disabled = true;
+    btn.classList.add('is-loading');
+    text.textContent = customLabel;
+    icon.classList.add('animate-spin-fast');
+  } else {
+    btn.disabled = false;
+    btn.classList.remove('is-loading');
+    text.textContent = 'Racik Master Prompt';
+    icon.classList.remove('animate-spin-fast');
+  }
+}
+
+function showAiTip(htmlContent) {
+  const box = document.getElementById('aiTipsBox');
+  const text = document.getElementById('aiTipsText');
+  if (!box || !text) return;
+  if (!htmlContent) {
+    box.classList.add('hidden');
+    return;
+  }
+  text.innerHTML = htmlContent;
+  box.classList.remove('hidden');
+}
+
+let toastTimer = null;
+function showToast(message) {
+  if (typeof document === 'undefined') return;
+  const toast = document.getElementById('toast');
+  const msg = document.getElementById('toastMsg');
+  if (!toast || !msg) return;
+  msg.textContent = message;
+
+  const supportsToastPopover = typeof toast.showPopover === 'function' && typeof toast.hidePopover === 'function';
+  if (supportsToastPopover) {
+    try {
+      if (typeof toast.matches !== 'function' || !toast.matches(':popover-open')) {
+        toast.showPopover();
+      }
+    } catch (_) {}
+  }
+  if (toast.classList) {
+    toast.classList.remove('toast-exit');
+    toast.classList.add('toast-enter');
+  }
+
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    if (supportsToastPopover) {
+      try {
+        if (typeof toast.matches !== 'function' || toast.matches(':popover-open')) {
+          toast.hidePopover();
+        }
+      } catch (_) {}
+    }
+    if (toast.classList) {
+      toast.classList.remove('toast-enter');
+      toast.classList.add('toast-exit');
+    }
+  }, 2600);
+}
+
+// ============================================================================
+// HISTORY MANAGEMENT (localStorage + Legacy 4-Pillar Upgrade & Fuzz Safety)
+// ============================================================================
+function coerceStringField(val) {
+  if (typeof val === 'string') return val;
+  if (typeof val === 'number' || typeof val === 'boolean') return String(val);
+  if (Array.isArray(val)) return val.map((v) => String(v ?? '')).join('\n');
+  return '';
+}
+
+function normalizeHistoryItem(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+
+  const blocks =
+    item.blocks && typeof item.blocks === 'object' && !Array.isArray(item.blocks)
+      ? item.blocks
+      : {};
+
+  const rawRole = coerceStringField(blocks.role ?? item.role ?? item.persona ?? '');
+  const rawContext = coerceStringField(blocks.context ?? item.context ?? '');
+  const rawInstructions = coerceStringField(blocks.instructions ?? item.instructions ?? '');
+  const rawLegacyTask = coerceStringField(item.task ?? '');
+  const rawConstraints = coerceStringField(blocks.constraints ?? item.constraints ?? '');
+  const rawOutput = coerceStringField(
+    blocks.outputSchema ??
+      blocks.output ??
+      blocks.outputFormat ??
+      item.outputSchema ??
+      item.output ??
+      item.outputFormat ??
+      item.format ??
+      ''
+  );
+
+  const role =
+    sanitizeAntiSlop(rawRole) ||
+    'Bertindaklah sebagai profesional ahli di bidang terkait.';
+  const context =
+    sanitizeAntiSlop(rawContext) ||
+    'Konteks umum sesuai instruksi utama.';
+
+  let instructions = sanitizeAntiSlop(rawInstructions);
+  if (!instructions) {
+    const cleanTask = sanitizeAntiSlop(rawLegacyTask);
+    if (cleanTask) {
+      if (/^\s*1[.)]\s+/.test(cleanTask)) {
+        instructions = cleanTask;
+      } else {
+        instructions = [
+          `1. Analisis Kebutuhan & Konteks: ${cleanTask}`,
+          '2. Eksekusi Solusi Terstruktur: Susun langkah penyelesaian secara sistematis dan komprehensif.',
+          '3. Verifikasi & Validasi Kualitas: Periksa kembali keakuratan dan kelengkapan hasil sebelum disajikan.',
+        ].join('\n');
+      }
+    } else {
+      instructions = [
+        '1. Telaah instruksi utama secara menyeluruh.',
+        '2. Susun solusi terstruktur langkah demi langkah.',
+        '3. Verifikasi keakuratan hasil akhir.',
+      ].join('\n');
+    }
+  }
+
+  const constraints =
+    sanitizeAntiSlop(rawConstraints) ||
+    [
+      '- DILARANG menggunakan kalimat pembuka/penutup basa-basi (Anti-AI-Slop).',
+      '- DILARANG mengarang fakta atau halusinasi informasi yang tidak terverifikasi.',
+    ].join('\n');
+
+  const outputSchema =
+    sanitizeAntiSlop(rawOutput) ||
+    'Sajikan dalam format Markdown terstruktur yang rapi dan mudah dibaca.';
+
+  const rawInputStr = coerceStringField(item.rawInput ?? item.raw ?? '');
+  const titleStr = coerceStringField(item.title ?? rawInputStr ?? 'Prompt Tersimpan').slice(0, 80) || 'Prompt Tersimpan';
+  const presetVal = typeof item.preset === 'string' && item.preset ? resolvePresetId(item.preset) : 'general';
+  const targetArchVal = resolveArchitectureId(
+    typeof item.targetArch === 'string' && item.targetArch
+      ? item.targetArch
+      : (typeof item.target_architecture === 'string' && item.target_architecture
+        ? item.target_architecture
+        : (typeof item.architecture === 'string' && item.architecture ? item.architecture : 'standard_5pillar'))
+  );
+
+  return {
+    id: item.id || Date.now(),
+    title: titleStr,
+    date: typeof item.date === 'string' && item.date ? item.date : new Date().toLocaleString('id-ID'),
+    raw: rawInputStr,
+    rawInput: rawInputStr,
+    preset: presetVal,
+    targetArch: targetArchVal,
+    target_architecture: targetArchVal,
+    formatMode: typeof item.formatMode === 'string' && item.formatMode ? item.formatMode : 'markdown',
+    conciseness: typeof item.conciseness === 'string' && item.conciseness ? item.conciseness : 'sharp',
+    role,
+    context,
+    instructions,
+    constraints,
+    outputSchema,
+    outputFormat: outputSchema,
+    persona: role,
+    task: instructions,
+    format: outputSchema,
+    blocks: {
+      role,
+      context,
+      instructions,
+      constraints,
+      output: outputSchema,
+      outputSchema,
+      outputFormat: outputSchema,
+    },
+    compiled: typeof item.compiled === 'string' ? item.compiled : '',
+  };
+}
+
+function getHistory() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.HISTORY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(normalizeHistoryItem).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function saveCurrentToHistory() {
+  const finalOutEl = document.getElementById('finalPromptOutput');
+  const compiled = finalOutEl ? finalOutEl.value.trim() : '';
+  if (!compiled) {
+    showToast('Prompt masih kosong, tidak dapat disimpan.');
+    return;
+  }
+  const rawIdea = document.getElementById('rawInput').value.trim();
+  const title = rawIdea
+    ? rawIdea.slice(0, 65) + (rawIdea.length > 65 ? '...' : '')
+    : 'Master Prompt Kustom';
+
+  const presetEl = document.getElementById('presetSelect');
+  const formatEl = document.getElementById('outputFormatMode');
+  const archEl = document.getElementById('targetArchSelect');
+  const targetArch = resolveArchitectureId(archEl ? archEl.value : state.targetArch);
+
+  const item = normalizeHistoryItem({
+    id: Date.now(),
+    title,
+    date: new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
+    raw: rawIdea,
+    preset: presetEl ? presetEl.value : 'general',
+    targetArch,
+    formatMode: formatEl ? formatEl.value : 'markdown',
+    blocks: {
+      role: document.getElementById('blockRole').value,
+      context: document.getElementById('blockContext').value,
+      instructions: document.getElementById('blockInstructions').value,
+      constraints: document.getElementById('blockConstraints').value,
+      output: document.getElementById('blockOutput').value,
+    },
+    compiled,
+  });
+
+  const history = [item, ...getHistory()].slice(0, 30);
+  localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(history));
+  renderHistoryList();
+  showToast('Prompt disimpan ke Riwayat!');
+
+  try {
+    fetch('/api/history', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ item }),
+    }).catch(() => {});
+  } catch {}
+}
+
+function filterHistoryList(query) {
+  historySearchQuery = String(query || '').trim().toLowerCase();
+  renderHistoryList();
+}
+
+function renderHistoryList() {
+  const history = getHistory();
+  const badge = document.getElementById('historyCountBadge');
+  const container = document.getElementById('historyList');
+  if (badge) badge.textContent = history.length;
+  if (!container) return;
+
+  bindHistoryListDelegation();
+
+  if (history.length === 0) {
+    container.innerHTML = `
+      <div class="history-empty">
+        Belum ada riwayat prompt yang disimpan.<br/>Klik tombol <strong>Simpan</strong> untuk menyimpan prompt terbaik Anda.
+      </div>`;
+    return;
+  }
+
+  const filtered = historySearchQuery
+    ? history.filter((item) => {
+        const haystack = `${item.title || ''} ${item.raw || ''} ${item.preset || ''} ${item.targetArch || ''} ${item.date || ''}`.toLowerCase();
+        return haystack.includes(historySearchQuery);
+      })
+    : history;
+
+  if (filtered.length === 0) {
+    container.innerHTML = `
+      <div class="history-empty">
+        Tidak ditemukan riwayat untuk "<strong>${escapeHtml(historySearchQuery)}</strong>".
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = filtered
+    .map((item) => {
+      const archMeta = PROMPT_ARCHITECTURES[item.targetArch];
+      const archSuffix = archMeta && archMeta.id !== 'standard_5pillar'
+        ? ` &bull; ${escapeHtml(archMeta.shortLabel)}`
+        : '';
+      const safeId = escapeHtml(String(item.id));
+      return `
+    <div class="history-card">
+      <div class="history-card-top">
+        <h4 class="history-card-title">${escapeHtml(item.title)}</h4>
+        <button type="button" data-history-action="delete" data-history-id="${safeId}" class="pillar-action-btn" title="Hapus" aria-label="Hapus item riwayat">
+          <i data-lucide="trash-2" class="icon icon--xs"></i>
+        </button>
+      </div>
+      <div class="history-card-meta">${escapeHtml(item.date)} &bull; ${escapeHtml((item.preset || 'general').toUpperCase())}${archSuffix}</div>
+      <div class="history-card-actions">
+        <button type="button" data-history-action="restore" data-history-id="${safeId}" class="btn-micro btn-micro--accent">
+          Muat ke Editor
+        </button>
+        <button type="button" data-history-action="copy" data-history-id="${safeId}" class="btn-micro">
+          Salin Cepat
+        </button>
+      </div>
+    </div>
+  `;
+    })
+    .join('');
+
+  if (typeof window !== 'undefined' && window.lucide && typeof window.lucide.createIcons === 'function') {
+    window.lucide.createIcons({ root: container });
+  }
+}
+
+function restoreHistoryItem(id) {
+  const item = getHistory().find((x) => String(x.id) === String(id));
+  if (!item) return;
+  const rawEl = document.getElementById('rawInput');
+  if (rawEl) rawEl.value = item.raw || '';
+  const presetEl = document.getElementById('presetSelect');
+  const resolvedPreset = resolvePresetId(item.preset || 'general');
+  state.preset = resolvedPreset;
+  if (presetEl) presetEl.value = resolvedPreset;
+  const formatEl = document.getElementById('outputFormatMode');
+  if (formatEl && item.formatMode) {
+    formatEl.value = item.formatMode;
+    state.formatMode = item.formatMode;
+  }
+
+  setTargetArchitecture(item.targetArch || 'standard_5pillar', {
+    silent: true,
+    syncFormat: false,
+    skipSave: true,
+    skipCompile: true,
+  });
+
+  const roleEl = document.getElementById('blockRole');
+  const ctxEl = document.getElementById('blockContext');
+  const instEl = document.getElementById('blockInstructions');
+  const conEl = document.getElementById('blockConstraints');
+  const outEl = document.getElementById('blockOutput');
+  if (roleEl) roleEl.value = item.blocks?.role || '';
+  if (ctxEl) ctxEl.value = item.blocks?.context || '';
+  if (instEl) instEl.value = item.blocks?.instructions || '';
+  if (conEl) conEl.value = item.blocks?.constraints || '';
+  if (outEl) outEl.value = item.blocks?.output || '';
+
+  const chips = document.querySelectorAll('.preset-chip[data-preset]');
+  chips.forEach((chip) => {
+    chip.classList.toggle('active-preset', chip.getAttribute('data-preset') === resolvedPreset);
+  });
+
+  updateAmbiguityChips(item.raw || '');
+  compileFinalPrompt();
+  if (!isDesktopViewport()) {
+    toggleHistoryDrawer(false);
+  }
+  showToast('Prompt berhasil dimuat ke editor!');
+}
+
+function copyHistoryItem(id) {
+  const item = getHistory().find((x) => String(x.id) === String(id));
+  if (!item) return;
+  if (copyToClipboardSafe(item.compiled || '', () => showToast('Gagal menyalin prompt dari riwayat.'))) {
+    showToast('Prompt dari riwayat disalin!');
+  }
+}
+
+function deleteHistoryItem(id) {
+  const filtered = getHistory().filter((x) => String(x.id) !== String(id));
+  localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(filtered));
+  renderHistoryList();
+}
+
+function clearAllHistory() {
+  localStorage.removeItem(STORAGE_KEYS.HISTORY);
+  historySearchQuery = '';
+  const searchInput = document.getElementById('historySearchInput');
+  if (searchInput) searchInput.value = '';
+  renderHistoryList();
+  showToast('Seluruh riwayat dihapus.');
+}
+
+function toggleHistoryDrawer(forceState) {
+  if (typeof document === 'undefined') return;
+  const drawer = document.getElementById('historyDrawer');
+  const backdrop = document.getElementById('historyBackdrop');
+  if (!drawer) return;
+
+  if (isDesktopViewport()) {
+    const isCurrentlyOpen = !drawer.classList.contains('is-collapsed');
+    const willOpen = typeof forceState === 'boolean' ? forceState : !isCurrentlyOpen;
+    drawer.classList.toggle('is-collapsed', !willOpen);
+    drawer.classList.remove('is-open');
+    updateHistoryDrawerA11y(drawer, backdrop, { isDesktop: true, isOpen: willOpen, restoreFocus: false });
+    if (willOpen) {
+      syncServerHistory();
+    }
+    return;
+  }
+
+  const willOpen = typeof forceState === 'boolean'
+    ? forceState
+    : !drawer.classList.contains('is-open');
+
+  if (willOpen) {
+    lastDrawerTriggerEl = (document.activeElement && document.activeElement !== document.body)
+      ? document.activeElement
+      : document.getElementById('btnHistoryDrawer');
+  }
+
+  drawer.classList.remove('is-collapsed');
+  drawer.classList.toggle('is-open', willOpen);
+  updateHistoryDrawerA11y(drawer, backdrop, { isDesktop: false, isOpen: willOpen, restoreFocus: !willOpen });
+  if (willOpen) {
+    syncServerHistory();
+  }
+}
+
+async function syncServerHistory() {
+  try {
+    const res = await fetch('/api/history');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data.success || !Array.isArray(data.history) || data.history.length === 0) return;
+
+    const currentHistory = getHistory();
+    const existingIds = new Set(currentHistory.map((x) => String(x.id)));
+    let hasNew = false;
+
+    for (const item of data.history) {
+      const normalized = normalizeHistoryItem(item);
+      if (normalized && !existingIds.has(String(normalized.id))) {
+        currentHistory.push(normalized);
+        existingIds.add(String(normalized.id));
+        hasNew = true;
+      }
+    }
+
+    if (hasNew) {
+      currentHistory.sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+      const trimmed = currentHistory.slice(0, 50);
+      localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(trimmed));
+      renderHistoryList();
+    }
+  } catch {
+    // Offline or server not responding
+  }
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// ============================================================================
+// DEFENSIVE STRING HELPERS & BACKWARD COMPATIBILITY INTERFACES
+// ============================================================================
+function stripTag(str, tag) {
+  if (typeof str !== 'string') return '';
+  const escapedTag = String(tag || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return str
+    .replace(new RegExp(`\\s*\\(${escapedTag}\\)\\.?\\s*$`, 'i'), '')
+    .replace(/\.$/, '')
+    .trim();
+}
+
+function ensurePunctuation(str) {
+  if (typeof str !== 'string') return '';
+  const trimmed = str.trim();
+  if (!trimmed) return '';
+  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
+function ensureTag(str, tag) {
+  const base = stripTag(str, tag);
+  if (!base) return '';
+  return `${base} (${tag}).`;
+}
+
+async function generateWithAntigravity(rawText, options = {}) {
+  const targetArch = resolveArchitectureId(options.targetArch || options.target_architecture || options.architecture || state.targetArch);
+  const res = await fetch('/api/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      raw_input: rawText,
+      preset: options.preset || 'general',
+      target_architecture: targetArch,
+      architecture: targetArch,
+      format_mode: options.formatMode || 'markdown',
+      conciseness: options.conciseness || 'sharp',
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+// CommonJS export hook for automated Node.js test suites (no-op in browser)
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    state,
+    DOMAIN_PRESETS,
+    DOMAIN_CATALOG,
+    PROMPT_ARCHITECTURES,
+    getAllDomainPresets,
+    analyzePromptContext,
+    renderArchitecturePrompt,
+    setTargetArchitecture,
+    ANTI_SLOP_PATTERNS,
+    sanitizeAntiSlop,
+    normalizeHistoryItem,
+    parseAIJsonResponse,
+    renderMarkdownFormat,
+    renderXmlFormat,
+    renderPlainFormat,
+    getFormattedMasterPrompt,
+    applyDomainPreset,
+    generateWithLocalHeuristics,
+    generateWithAntigravity,
+    checkAntigravityStatus,
+    compileFinalPrompt,
+    scheduleCompileFinalPrompt,
+    autoResizeTextarea,
+    autoResizeAllTextareas,
+    addConstraintRule,
+    addOutputChecklist,
+    extractContextEntities,
+    togglePillarLock,
+    regenerateSinglePillar,
+    updateAmbiguityChips,
+    appendAmbiguityChip,
+    autoRepairPromptFromTestResult,
+    openInPlatform,
+    toggleHistoryDrawer,
+    toggleOutputExpand,
+    stripTag,
+    ensureTag,
+    ensurePunctuation,
+    VALID_AGY_MODELS,
+    isCloudOnlyModelName,
+    normalizeAgyModelName,
+    getCliFallbackToastMessage,
+  };
+}
