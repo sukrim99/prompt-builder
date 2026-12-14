@@ -94,21 +94,23 @@ Jika dibuka langsung tanpa server (`index.html`), aplikasi akan otomatis beralih
    ```
 4. Kirim pesan apa saja ke bot Anda di Telegram untuk melihat Chat ID Anda, lalu tambahkan ke `ALLOWED_CHAT_IDS` di `.env` untuk mengunci keamanan.
 
+> **Pembaruan Studio v4.0:** Redesign UI/UX 2-kolom (`Obsidian Workbench`), **Markdown Reader** zero-dep anti-XSS (`Pratinjau | Edit Mentah`), kurasi **8 Target AI Populer** dengan peningkatan kualitas prompt human-readable, perbaikan click-path/a11y, dan perbaikan packaging `.exe` (`_cffi_backend`). Rincian lengkap tersedia di [docs/PATCH_NOTES_v4.0.md](docs/PATCH_NOTES_v4.0.md).
+
 ---
 
 ## 📁 Struktur Berkas
 
 ```text
-prompt-builder_back/
+prompt-builder_ps/
 │
-├── index.html          # Antarmuka web Studio v3.1 (Linear / Raycast Dark & Light Mode, Zero-CDN)
-├── tokens.css          # Design tokens Dark Studio & Light Studio (WCAG AA)
-├── styles.css          # Layout desktop 3-zona, scrollbar, dan komponen semantik
-├── icons.js            # 61 ikon SVG vektor offline (zero external CDN)
-├── prompt_catalog.js   # Katalog 20 Domain Presets, 22 Prompt Architectures & Context Analyzer
-├── app.js              # Logika 5-pilar, integrasi Antigravity CLI, Cloud & fallback engines
+├── index.html          # Antarmuka web Studio v4.0 (Obsidian Workbench Dark/Light, Slide-Over Drawer, Zero-CDN)
+├── tokens.css          # Design tokens Dark Studio, Light Studio & Markdown Reader (WCAG AA)
+├── styles.css          # Layout desktop 2-kolom (45%/55%), Markdown Reader, popover, & komponen semantik
+├── icons.js            # Ikon SVG vektor offline terkurasi (zero external CDN)
+├── prompt_catalog.js   # Katalog 20 Domain Presets, 8 Curated Architectures (+61 legacy aliases) & Context Analyzer
+├── app.js              # Logika 5-pilar, Markdown Reader anti-XSS, Antigravity CLI, Cloud & fallback engines
 ├── server.py           # Local HTTP server & API bridge (port 8080, /api/*)
-├── prompt_catalog.py   # Katalog backend 20 preset, 22 arsitektur & entity extractor stdlib
+├── prompt_catalog.py   # Katalog backend 20 preset, 8 arsitektur (+61 alias) & entity extractor stdlib
 ├── desktop_app.py      # Native Windows 11 WebView2 desktop shell (PyWebView)
 ├── telegram_bot.py     # Telegram Bot Omnichannel service (Long Polling & Failover)
 ├── PromptBuilder.spec  # PyInstaller --onedir build spec (dist/PromptBuilder/PromptBuilder.exe)
@@ -120,7 +122,7 @@ prompt-builder_back/
 ├── README.md           # Dokumentasi proyek
 ├── scripts/            # dev_desktop.ps1, build_desktop.ps1, generate_icon.py
 ├── design-system/      # Master design system (prompt-builder/MASTER.md)
-├── docs/               # PRD, roadmap evolusi prompt engine, dan spesifikasi awal
-├── tests/              # 10 suite verifikasi backend, catalog, desktop, bot, & JS engine
+├── docs/               # Patch notes v4.0, PRD, roadmap evolusi prompt engine, dan spesifikasi awal
+├── tests/              # 13 suite verifikasi backend, catalog, desktop, bot, & JS engine
 └── .archive/           # Arsip historis skrip audit, benchmark, & log orkestrasi
 ```

@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "project": "prompt-builder_ps",
+  "targetRuntime": "Google Antigravity",
+  "sourceRepo": "D:\\CODE-REPO\\ECC",
+  "importedAt": "2026-12-14",
+  "adaptations": [
+    "Mapped ECC Claude Code tool names (Read/Write/Edit/Bash/Grep/Glob) to verified Antigravity built-in tool allowlists (read_file, write_file, edit_file, list_dir, find_by_name, grep_search, run_command) to prevent subagent hangs.",
+    "Mapped ECC Claude model tiers (opus/sonnet/haiku) to Antigravity tiers (pro/inherit/flash).",
+    "Normalized SKILL.md frontmatter to Antigravity allowed keys (replaced bare 'tools:' with 'allowed-tools:') and kept every SKILL.md under 500 lines using references/ progressive disclosure.",
+    "Converted ECC rules to Antigravity glob and model_decision triggers (zero idle always_on token overhead).",
+    "Made all imported tools self-contained (zero external npm or ECC monorepo ../lib dependencies) and kept hooks.json opt-in (enabled: false)."
+  ],
+  "agents": [
+    { "name": "studio-orchestrator", "role": "lead+subagent", "model": "pro", "source": "agents/studio-orchestrator.md", "integrations": ["codegraph-mcp", "graphify-mcp", "chrome-devtools-mcp"] },
+    { "name": "planner", "role": "lead+subagent", "model": "pro", "source": "agents/planner.md" },
+    { "name": "code-architect", "role": "lead+subagent", "model": "pro", "source": "agents/code-architect.md + agents/architect.md" },
+    { "name": "code-explorer", "role": "subagent", "model": "flash", "source": "agents/code-explorer.md", "integrations": ["codegraph-mcp", "graphify-mcp"] },
+    { "name": "python-reviewer", "role": "subagent", "model": "inherit", "source": "agents/python-reviewer.md" },
+    { "name": "code-reviewer", "role": "subagent", "model": "inherit", "source": "agents/code-reviewer.md" },
+    { "name": "security-reviewer", "role": "subagent", "model": "pro", "source": "agents/security-reviewer.md" },
+    { "name": "silent-failure-hunter", "role": "subagent", "model": "inherit", "source": "agents/silent-failure-hunter.md" },
+    { "name": "a11y-architect", "role": "subagent", "model": "inherit", "source": "agents/a11y-architect.md" },
+    { "name": "tdd-guide", "role": "subagent", "model": "inherit", "source": "agents/tdd-guide.md" },
+    { "name": "code-simplifier", "role": "subagent", "model": "inherit", "source": "agents/code-simplifier.md" },
+    { "name": "performance-optimizer", "role": "subagent", "model": "inherit", "source": "agents/performance-optimizer.md" }
+  ],
+  "skills": [
+    { "name": "regex-vs-llm-structured-text", "source": "skills/regex-vs-llm-structured-text/SKILL.md" },
+    { "name": "eval-harness", "source": "skills/eval-harness/SKILL.md" },
+    { "name": "prompt-optimizer", "source": "skills/prompt-optimizer/SKILL.md" },
+    { "name": "python-patterns", "source": "skills/python-patterns/SKILL.md" },
+    { "name": "python-testing", "source": "skills/python-testing/SKILL.md" },
+    { "name": "error-handling", "source": "skills/error-handling/SKILL.md" },
+    { "name": "security-review", "source": "skills/security-review/SKILL.md" },
+    { "name": "click-path-audit", "source": "skills/click-path-audit/SKILL.md" },
+    { "name": "accessibility", "source": "skills/accessibility/SKILL.md" },
+    { "name": "make-interfaces-feel-better", "source": "skills/make-interfaces-feel-better/SKILL.md" },
+    { "name": "browser-qa", "source": "skills/browser-qa/SKILL.md" },
+    { "name": "change-impact", "source": "skills/change-impact/SKILL.md" },
+    { "name": "production-audit", "source": "skills/production-audit/SKILL.md" },
+    { "name": "verification-loop", "source": "skills/verification-loop/SKILL.md" }
+  ],
+  "rules": [
+    { "file": "rules/python-stdlib-standards.md", "trigger": "glob", "source": "rules/python/*" },
+    { "file": "rules/web-studio-standards.md", "trigger": "glob", "source": "rules/web/*" },
+    { "file": "rules/security-and-verification.md", "trigger": "model_decision", "source": "rules/common/{security,testing}.md" }
+  ],
+  "tools": [
+    { "file": "tools/design-quality-check.js", "source": "scripts/hooks/design-quality-check.js" },
+    { "file": "tools/check-console-log.js", "source": "scripts/hooks/check-console-log.js + post-edit-console-warn.js" },
+    { "file": "tools/config-protection.js", "source": "scripts/hooks/config-protection.js" },
+    { "file": "tools/loopback-guard.js", "source": "scripts/lib/loopback-guard.js" },
+    { "file": "tools/path-safety.js", "source": "scripts/lib/path-safety.js" },
+    { "file": "tools/atomic-write.js", "source": "scripts/lib/atomic-write.js" }
+  ],
+  "excludedCategories": [
+    "Non-matching languages/frameworks (React, Next.js, TypeScript, Vue, Angular, Django, FastAPI, Go, Rust, Java, Kotlin, Swift, Dart/Flutter, C++, C#, PHP, Ruby, Perl)",
+    "windows-desktop-e2e (pywinauto UIA explicitly excludes WebView2/HTML desktop layers; Studio uses Chrome DevTools MCP instead)",
+    "External MCP servers & npm/pip tool installs (zero-dep invariant and explicit user-approval policy)"
+  ]
+}

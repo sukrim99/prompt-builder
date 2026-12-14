@@ -1067,34 +1067,48 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
                 )
             single_pillar_block = "\n".join(sp_lines) + "\n"
 
-        # Architecture-conditional hard rules injected into CLI synthesis prompt
+        # Architecture-conditional hard rules injected into CLI synthesis prompt (8 curated architectures)
         arch_rule_lines = []
         if arch_spec["reasoning_policy"] == "strip_cot":
             arch_rule_lines.append(
                 "- HARD CoT BAN (strip_cot): STRICTLY FORBIDDEN to include 'think step-by-step', 'Chain-of-Thought', "
                 "'show your reasoning', or '<thinking>' tags anywhere across all 5 pillars."
             )
-        if target_architecture == "claude_fable_5_2":
+        if target_architecture == "standard_5pillar":
             arch_rule_lines.append(
-                "- FABLE 5.2 HARNESS RULE: Frame work around outcome and Definition-of-Done with full ownership mindset "
-                "and anti early-stop verification; avoid rigid absolute 'ALWAYS/NEVER' logic traps."
+                "- UNIVERSAL 5-PILLAR RULE: Craft a balanced, portable 5-pillar structure that performs reliably across all major AI models."
             )
-        elif target_architecture in ("claude_sonnet_4_6", "claude_opus_4_6"):
+        elif target_architecture == "openai_gpt":
             arch_rule_lines.append(
-                "- CLAUDE 4.6 PRECISION RULE: Maintain calm, explicit clarity with rationale (avoid aggressive ALL-CAPS shouting) "
-                "and anchor rich grounding context near the top."
+                "- CHATGPT INSTRUCTIONS-FIRST RULE: Use literal, unambiguous instructions-first structure with concrete boundaries and exact output format."
             )
-        elif target_architecture.startswith("gemini_4_"):
-            if target_architecture == "gemini_4_hydrogen":
-                arch_rule_lines.append(
-                    "- GEMINI 4 HYDROGEN RULE: Keep directives ultra-imperative, concise, and action-first "
-                    "(thinking_level='low') with zero lengthy philosophical preambles."
-                )
-            else:
-                arch_rule_lines.append(
-                    "- GEMINI 4 CONTEXT-FIRST RULE: Structure rich grounding context first for 1M implicit context caching "
-                    "(thinking_level='high'), separate factual evidence from directives, and calibrate depth to the target profile."
-                )
+        elif target_architecture == "claude_anthropic":
+            arch_rule_lines.append(
+                "- CLAUDE CALM CLARITY RULE: Anchor rich grounding context first, write calm rationale-driven directives (avoid aggressive ALL-CAPS shouting), and include clear success criteria."
+            )
+        elif target_architecture == "gemini_structured":
+            arch_rule_lines.append(
+                "- GEMINI CONTEXT-FIRST RULE: Place reference context and verified facts first, keep tasks strictly grounded in context, and enforce explicit anti-hallucination rules."
+            )
+        elif target_architecture == "openai_reasoning":
+            arch_rule_lines.append(
+                "- OPENAI REASONING RULE: Keep specifications minimalist, direct, and goal-first; rely on internal reasoning with sharp constraints and acceptance criteria."
+            )
+        elif target_architecture == "deepseek_r1":
+            arch_rule_lines.append(
+                "- DEEPSEEK R1 ZERO-SHOT RULE: Write a compact zero-shot single user-turn specification without few-shot clutter or separate system-prompt overhead."
+            )
+        elif target_architecture == "coding_agent":
+            arch_rule_lines.append(
+                "- CODING AGENT RULE: Enforce Read -> Minimal Surgical Diffs -> Automated CLI Verification workflow; inspect invariants first and forbid placeholder TODOs."
+            )
+        elif target_architecture == "visual_gen":
+            arch_rule_lines.append(
+                "- IMAGE AI RULE: Provide concrete visual descriptors (subject, composition, lighting, lens/style), clean negative exclusions, and aspect ratio hints."
+            )
+        arch_rule_lines.append(
+            "- HUMAN READABILITY RULE: Write clean, scannable natural language free of cryptic internal codenames so the user can easily review and verify the prompt before using it."
+        )
 
         arch_rules_block = ""
         if arch_rule_lines:

@@ -29,6 +29,8 @@ for _pkg in ('webview', 'pythonnet', 'clr_loader'):
         pass
 
 hiddenimports = [
+    '_cffi_backend',
+    'cffi',
     'clr',
     'clr_loader',
     'pythonnet',

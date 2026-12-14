@@ -65,6 +65,9 @@ const state = {
   conciseness: 'sharp',
   preset: 'general',
   targetArch: 'standard_5pillar',
+  outputPreviewMode: 'preview',
+  drawerTab: 'history',
+  outputSource: 'heuristic',
   isOutputExpanded: false,
   lockedPillars: {
     role: false,
@@ -241,24 +244,23 @@ function isDesktopViewport() {
   return typeof window !== 'undefined' ? window.innerWidth >= 1100 : true;
 }
 
-function updateHistoryDrawerA11y(drawer, backdrop, { isDesktop, isOpen, restoreFocus = false }) {
-  const trigger = document.getElementById('btnHistoryDrawer');
-  if (trigger && typeof trigger.setAttribute === 'function') {
-    trigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+function updateHistoryDrawerA11y(drawer, backdrop, { isOpen, restoreFocus = false }) {
+  const histTrigger = document.getElementById('btnHistoryDrawer');
+  const presetTrigger = document.getElementById('btnPresetsDrawer');
+  if (histTrigger && typeof histTrigger.setAttribute === 'function') {
+    histTrigger.setAttribute('aria-expanded', isOpen && state.drawerTab !== 'presets' ? 'true' : 'false');
+  }
+  if (presetTrigger && typeof presetTrigger.setAttribute === 'function') {
+    presetTrigger.setAttribute('aria-expanded', isOpen && state.drawerTab === 'presets' ? 'true' : 'false');
   }
 
   drawer.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
   if (isOpen) {
     drawer.removeAttribute('inert');
-  } else {
-    drawer.setAttribute('inert', '');
-  }
-
-  const isOverlayOpen = !isDesktop && isOpen;
-  if (isOverlayOpen) {
     drawer.setAttribute('role', 'dialog');
     drawer.setAttribute('aria-modal', 'true');
   } else {
+    drawer.setAttribute('inert', '');
     if (typeof drawer.removeAttribute === 'function') {
       drawer.removeAttribute('role');
       drawer.removeAttribute('aria-modal');
@@ -266,11 +268,12 @@ function updateHistoryDrawerA11y(drawer, backdrop, { isDesktop, isOpen, restoreF
   }
 
   if (typeof document.querySelector === 'function') {
+    const titlebar = document.querySelector('.titlebar');
     const builderPane = document.querySelector('.pane-builder');
     const outputPane = document.querySelector('.pane-output');
-    [builderPane, outputPane].forEach((pane) => {
+    [titlebar, builderPane, outputPane].forEach((pane) => {
       if (!pane) return;
-      if (isOverlayOpen) {
+      if (isOpen) {
         pane.setAttribute('inert', '');
       } else {
         pane.removeAttribute('inert');
@@ -279,20 +282,34 @@ function updateHistoryDrawerA11y(drawer, backdrop, { isDesktop, isOpen, restoreF
   }
 
   if (backdrop) {
-    backdrop.classList.toggle('is-open', isOverlayOpen);
+    backdrop.classList.toggle('is-visible', isOpen);
+    backdrop.classList.toggle('is-open', isOpen);
   }
 
-  if (!isOpen && restoreFocus) {
+  if (isOpen) {
+    const activeInDrawer = typeof document.activeElement !== 'undefined'
+      && document.activeElement
+      && typeof drawer.contains === 'function'
+      && drawer.contains(document.activeElement);
+    if (!activeInDrawer) {
+      const preferredFocus = state.drawerTab === 'presets'
+        ? (document.getElementById('presetSearchInput') || document.getElementById('tabDrawerPresets'))
+        : (document.getElementById('historySearchInput') || document.getElementById('tabDrawerHistory'));
+      if (preferredFocus && typeof preferredFocus.focus === 'function') {
+        preferredFocus.focus();
+      }
+    }
+  } else if (!isOpen && restoreFocus) {
     const focusTarget = (lastDrawerTriggerEl && typeof lastDrawerTriggerEl.focus === 'function')
       ? lastDrawerTriggerEl
-      : trigger;
+      : histTrigger;
     lastDrawerTriggerEl = null;
     if (focusTarget && typeof focusTarget.focus === 'function') {
       focusTarget.focus();
     }
   } else if (!isOpen && typeof document.activeElement !== 'undefined' && document.activeElement && typeof drawer.contains === 'function' && drawer.contains(document.activeElement)) {
-    if (trigger && typeof trigger.focus === 'function') {
-      trigger.focus();
+    if (histTrigger && typeof histTrigger.focus === 'function') {
+      histTrigger.focus();
     }
   }
 }
@@ -302,15 +319,182 @@ function syncDrawerResponsiveState() {
   const drawer = document.getElementById('historyDrawer');
   const backdrop = document.getElementById('historyBackdrop');
   if (!drawer) return;
+  const isOpen = drawer.classList.contains('is-open');
+  updateHistoryDrawerA11y(drawer, backdrop, { isOpen, restoreFocus: false });
+}
 
-  if (isDesktopViewport()) {
-    drawer.classList.remove('is-open');
-    const isOpen = !drawer.classList.contains('is-collapsed');
-    updateHistoryDrawerA11y(drawer, backdrop, { isDesktop: true, isOpen, restoreFocus: false });
+function switchDrawerTab(tab) {
+  const nextTab = tab === 'presets' ? 'presets' : 'history';
+  state.drawerTab = nextTab;
+  if (typeof document === 'undefined') return nextTab;
+
+  const isHist = nextTab === 'history';
+  const tabHist = document.getElementById('tabDrawerHistory');
+  const tabPres = document.getElementById('tabDrawerPresets');
+  const panelHist = document.getElementById('drawerHistoryPanel');
+  const panelPres = document.getElementById('drawerPresetsPanel');
+
+  if (tabHist) {
+    tabHist.classList.toggle('is-active', isHist);
+    tabHist.setAttribute('aria-selected', isHist ? 'true' : 'false');
+  }
+  if (tabPres) {
+    tabPres.classList.toggle('is-active', !isHist);
+    tabPres.setAttribute('aria-selected', !isHist ? 'true' : 'false');
+  }
+  if (panelHist) panelHist.classList.toggle('hidden', !isHist);
+  if (panelPres) panelPres.classList.toggle('hidden', isHist);
+
+  const drawer = document.getElementById('historyDrawer');
+  const backdrop = document.getElementById('historyBackdrop');
+  if (drawer && drawer.classList.contains('is-open')) {
+    updateHistoryDrawerA11y(drawer, backdrop, { isOpen: true, restoreFocus: false });
+  }
+  return nextTab;
+}
+
+function openStudioDrawer(tab = 'history') {
+  closeAllPopovers();
+  switchDrawerTab(tab);
+  toggleHistoryDrawer(true);
+}
+
+function closeAllPopovers(exceptId = null) {
+  if (typeof document === 'undefined') return;
+  const pairs = [
+    ['enginePopover', 'cliStatusBadge'],
+    ['examplesMenu', 'btnExamplesDropdown'],
+    ['outputMoreMenu', 'btnOutputMoreMenu'],
+  ];
+  pairs.forEach(([menuId, triggerId]) => {
+    if (menuId === exceptId) return;
+    const menu = document.getElementById(menuId);
+    const trigger = document.getElementById(triggerId);
+    if (menu) menu.classList.add('hidden');
+    if (trigger && typeof trigger.setAttribute === 'function') {
+      trigger.setAttribute('aria-expanded', 'false');
+    }
+  });
+}
+
+function toggleStudioPopover(menuId, triggerId, event) {
+  if (event && typeof event.stopPropagation === 'function') {
+    event.stopPropagation();
+  }
+  if (typeof document === 'undefined') return false;
+  const menu = document.getElementById(menuId);
+  const trigger = document.getElementById(triggerId);
+  if (!menu) return false;
+  const willOpen = menu.classList.contains('hidden');
+  closeAllPopovers(willOpen ? menuId : null);
+  menu.classList.toggle('hidden', !willOpen);
+  if (trigger && typeof trigger.setAttribute === 'function') {
+    trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+  }
+  return willOpen;
+}
+
+function toggleEnginePopover(event) {
+  return toggleStudioPopover('enginePopover', 'cliStatusBadge', event);
+}
+
+function toggleExamplesMenu(event) {
+  return toggleStudioPopover('examplesMenu', 'btnExamplesDropdown', event);
+}
+
+function toggleOutputMoreMenu(event) {
+  return toggleStudioPopover('outputMoreMenu', 'btnOutputMoreMenu', event);
+}
+
+function toggleAdvancedSettings(forceOpen) {
+  if (typeof document === 'undefined') return false;
+  const panel = document.getElementById('advancedSettingsPanel');
+  const btn = document.getElementById('btnToggleAdvanced');
+  if (!panel) return false;
+  const willOpen = typeof forceOpen === 'boolean' ? forceOpen : panel.classList.contains('hidden');
+  panel.classList.toggle('hidden', !willOpen);
+  if (btn && typeof btn.setAttribute === 'function') {
+    btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+  }
+  return willOpen;
+}
+
+function updateActiveDomainPill(presetKeyOverride) {
+  if (typeof document === 'undefined') return;
+  const pill = document.getElementById('activeDomainPill');
+  if (!pill) return;
+  const key = resolvePresetId(presetKeyOverride || state.preset || 'general');
+  if (key === 'general' || !DOMAIN_CATALOG[key]) {
+    pill.textContent = 'Auto / General';
   } else {
-    drawer.classList.remove('is-collapsed');
-    const isOpen = drawer.classList.contains('is-open');
-    updateHistoryDrawerA11y(drawer, backdrop, { isDesktop: false, isOpen, restoreFocus: false });
+    pill.textContent = DOMAIN_CATALOG[key].label || key;
+  }
+}
+
+function updateOutputSourceBadge(sourceType, labelOverride) {
+  state.outputSource = sourceType || state.outputSource || 'heuristic';
+  if (typeof document === 'undefined') return;
+  const badge = document.getElementById('outputSourceBadge');
+  if (!badge) return;
+  if (sourceType === 'cli') {
+    badge.textContent = labelOverride || 'AI • CLI';
+    badge.className = 'pill pill--emerald';
+  } else if (sourceType === 'cloud') {
+    badge.textContent = labelOverride || 'AI • Cloud';
+    badge.className = 'pill pill--accent';
+  } else {
+    badge.textContent = labelOverride || 'Heuristic Lokal';
+    badge.className = 'pill pill--amber';
+  }
+}
+
+function updateEnginePillLabel() {
+  if (typeof document === 'undefined') return;
+  const badge = document.getElementById('cliStatusBadge');
+  const dot = document.getElementById('cliStatusDot');
+  const text = document.getElementById('cliStatusText');
+  const detail = document.getElementById('cliConnectionDetail');
+  const providerEl = document.getElementById('apiProvider');
+  const modelEl = document.getElementById('modelNameInput');
+  if (!badge || !text) return;
+
+  const provider = providerEl ? providerEl.value : 'antigravity_cli';
+  const modelVal = modelEl ? modelEl.value.trim() : '';
+  const modelShort = modelVal || 'Default Model';
+
+  if (provider === 'heuristic') {
+    badge.className = 'status-pill status-pill--btn status-pill--fallback';
+    if (dot) dot.className = 'status-dot';
+    text.textContent = 'Heuristic • Offline';
+    if (detail) detail.textContent = 'Mode Offline Aktif';
+    return;
+  }
+
+  if (provider !== 'antigravity_cli') {
+    const names = { gemini: 'Gemini API', openai: 'OpenAI API', openrouter: 'OpenRouter' };
+    badge.className = 'status-pill status-pill--btn status-pill--ready';
+    if (dot) dot.className = 'status-dot';
+    text.textContent = `${names[provider] || provider} • ${modelShort}`;
+    if (detail) detail.textContent = 'Cloud API Dipilih';
+    return;
+  }
+
+  if (antigravityCliStatus.available) {
+    badge.className = 'status-pill status-pill--btn status-pill--ready';
+    if (dot) dot.className = 'status-dot';
+    text.textContent = `CLI Ready • ${modelShort}`;
+    const ver = (antigravityCliStatus.version || '').split('\n')[0].trim();
+    if (detail) detail.textContent = ver ? `Terhubung (${ver})` : 'Terhubung';
+  } else if (antigravityCliStatus.checked) {
+    badge.className = 'status-pill status-pill--btn status-pill--fallback';
+    if (dot) dot.className = 'status-dot';
+    text.textContent = 'CLI Offline • Heuristic';
+    if (detail) detail.textContent = 'Fallback Heuristic Lokal';
+  } else {
+    badge.className = 'status-pill status-pill--btn';
+    if (dot) dot.className = 'status-dot status-dot--pulse';
+    text.textContent = 'Memeriksa CLI...';
+    if (detail) detail.textContent = 'Memeriksa...';
   }
 }
 
@@ -344,8 +528,9 @@ if (typeof document !== 'undefined') {
     // Check local Antigravity CLI status from backend server
     checkAntigravityStatus(false);
 
-    // Populate initial default prompt so the user immediately sees the 5-pillar structure
+    // Populate initial default prompt so the user immediately sees the Markdown Reader output
     loadExample('coding', true);
+    setOutputPreviewMode('preview');
     setTimeout(autoResizeAllTextareas, 100);
   });
 }
@@ -533,25 +718,21 @@ function bindKeyboardShortcuts() {
     setTimeout(() => updateAmbiguityChips(rawEl.value), 50);
   }
   document.addEventListener('keydown', (e) => {
-    // Esc: close narrow slide-over drawer, fallback platform dropdown, or expanded output focus mode
+    // Esc: close open popovers, slide-over drawer, or expanded output focus mode
     if (e.key === 'Escape') {
       let handledOverlay = false;
-      const drawer = document.getElementById('historyDrawer');
-      if (drawer && !isDesktopViewport() && drawer.classList.contains('is-open')) {
-        toggleHistoryDrawer(false);
+      const openPopovers = ['enginePopover', 'examplesMenu', 'outputMoreMenu'].filter((id) => {
+        const el = document.getElementById(id);
+        return el && !el.classList.contains('hidden');
+      });
+      if (openPopovers.length > 0) {
+        closeAllPopovers();
         handledOverlay = true;
       }
-      if (!supportsPopoverApi) {
-        const menu = document.getElementById('platformMenu');
-        if (menu && !menu.classList.contains('hidden')) {
-          menu.classList.add('hidden');
-          handledOverlay = true;
-        }
-      } else {
-        const menu = document.getElementById('platformMenu');
-        if (menu && typeof menu.matches === 'function' && menu.matches(':popover-open')) {
-          handledOverlay = true;
-        }
+      const drawer = document.getElementById('historyDrawer');
+      if (drawer && drawer.classList.contains('is-open')) {
+        toggleHistoryDrawer(false);
+        handledOverlay = true;
       }
       if (!handledOverlay && state.isOutputExpanded) {
         toggleOutputExpand(false);
@@ -582,9 +763,10 @@ function bindKeyboardShortcuts() {
       toggleHistoryDrawer();
     }
 
-    // Alt + 1-5: Quick Focus on Pillars
+    // Alt + 1-5: Switch to 5 Pilar tab and Quick Focus on Pillars
     if (e.altKey && ['1', '2', '3', '4', '5'].includes(e.key)) {
       e.preventDefault();
+      switchOutputView('annotated');
       const map = {
         '1': 'blockRole',
         '2': 'blockContext',
@@ -600,24 +782,17 @@ function bindKeyboardShortcuts() {
     }
   });
 
-  // Close popups (fallback platform menu & history drawer) on outside click
+  // Close popups (engine popover, examples menu, output overflow menu) on outside click
   document.addEventListener('click', (e) => {
-    // Platform dropdown outside click fallback when Popover API is unavailable
-    if (!supportsPopoverApi) {
-      const container = document.getElementById('platformDropdownContainer');
-      const menu = document.getElementById('platformMenu');
-      if (container && menu && !container.contains(e.target)) {
-        menu.classList.add('hidden');
-      }
-    }
-
-    // History drawer outside click (narrow overlay mode only)
-    const drawer = document.getElementById('historyDrawer');
-    const trigger = document.getElementById('btnHistoryDrawer');
-    if (drawer && !isDesktopViewport() && drawer.classList.contains('is-open')) {
-      if (!drawer.contains(e.target) && (!trigger || !trigger.contains(e.target))) {
-        toggleHistoryDrawer(false);
-      }
+    const path = typeof e.composedPath === 'function' ? e.composedPath() : null;
+    const insideByPath = Array.isArray(path) && path.some(
+      (node) => node && node.classList && typeof node.classList.contains === 'function' && node.classList.contains('popover-anchor')
+    );
+    const insideByTarget = e.target && typeof e.target.closest === 'function'
+      ? Boolean(e.target.closest('.popover-anchor'))
+      : false;
+    if (!insideByPath && !insideByTarget) {
+      closeAllPopovers();
     }
   });
 }
@@ -631,6 +806,9 @@ function updateAmbiguityChips(text) {
 
   bindAmbiguityChipsDelegation();
 
+  const indicatorBtn = document.getElementById('ambiguityIndicatorBtn');
+  const indicatorText = document.getElementById('ambiguityIndicatorText');
+
   const raw = String(text || '').trim();
   if (!raw) {
     if (typeof container.replaceChildren === 'function') {
@@ -638,6 +816,7 @@ function updateAmbiguityChips(text) {
     } else {
       container.innerHTML = '';
     }
+    if (indicatorBtn) indicatorBtn.classList.add('hidden');
     return;
   }
 
@@ -655,7 +834,15 @@ function updateAmbiguityChips(text) {
     } else {
       container.innerHTML = '';
     }
+    if (indicatorBtn) indicatorBtn.classList.add('hidden');
     return;
+  }
+
+  if (indicatorBtn) {
+    indicatorBtn.classList.remove('hidden');
+    if (indicatorText) {
+      indicatorText.textContent = `${chips.length} saran konteks`;
+    }
   }
 
   const zapSvg = (typeof window !== 'undefined' && typeof window.renderIcon === 'function')
@@ -669,7 +856,7 @@ function updateAmbiguityChips(text) {
     return `<button type="button" data-chip-action="append" data-chip-value="${escapeHtml(chip.value)}" class="ambiguity-chip" title="${escapeHtml(chip.title || 'Klik untuk menambahkan konteks ini ke ide mentah')}"><span>${escapeHtml(chip.label)}</span></button>`;
   }).join('');
 
-  container.innerHTML = `<span class="chip-strip-label">Saran Konteks:</span>${chipsHtml}`;
+  container.innerHTML = `<span class="sr-only chip-strip-label">Saran Konteks:</span>${chipsHtml}`;
 }
 
 function appendAmbiguityChip(snippet) {
@@ -685,7 +872,7 @@ function appendAmbiguityChip(snippet) {
 }
 
 // ============================================================================
-// TARGET PROMPT ARCHITECTURE CONTROLLER (22 Architectures)
+// TARGET PROMPT ARCHITECTURE CONTROLLER (8 Curated Popular Architectures)
 // ============================================================================
 function syncArchitectureUI(archIdOverride) {
   const resolvedId = resolveArchitectureId(archIdOverride || state.targetArch || 'standard_5pillar');
@@ -699,17 +886,25 @@ function syncArchitectureUI(archIdOverride) {
     selectEl.value = resolvedId;
   }
 
+  const langEl = document.getElementById('outputLang');
+  const isId = !langEl || langEl.value !== 'en';
+  const hintText = (isId && arch.hintId) ? arch.hintId : arch.hint;
   const tone = arch.badgeTone || 'indigo';
   const hintEl = document.getElementById('archHintBar');
   if (hintEl) {
-    hintEl.innerHTML = `<span class="arch-badge arch-badge--${escapeHtml(tone)}">${escapeHtml(arch.badge)}</span><span class="arch-hint-text" title="${escapeHtml(arch.hint)}">${escapeHtml(arch.hint)}</span>`;
+    hintEl.innerHTML = `<span class="arch-badge arch-badge--${escapeHtml(tone)}">${escapeHtml(arch.badge)}</span><span class="arch-hint-text" title="${escapeHtml(hintText)}">${escapeHtml(hintText)}</span>`;
   }
 
   const badgeEl = document.getElementById('activeArchBadge');
   if (badgeEl) {
     badgeEl.textContent = arch.shortLabel || arch.label;
-    badgeEl.className = `arch-badge arch-badge--${tone}`;
+    badgeEl.className = `pill pill--${tone === 'indigo' ? 'accent' : (['cyan', 'emerald', 'amber'].includes(tone) ? tone : 'accent')}`;
     badgeEl.title = `${arch.label} — ${arch.badge}`;
+  }
+
+  const statusNote = document.getElementById('outputStatusNote');
+  if (statusNote) {
+    statusNote.textContent = `Siap disalin ke ${arch.shortLabel || arch.label}`;
   }
 
   return arch;
@@ -852,24 +1047,16 @@ async function checkAntigravityStatus(manualRefresh = false) {
     };
 
     if (antigravityCliStatus.available) {
-      if (dot && text && badge) {
-        dot.className = 'status-dot';
-        const verShort = (antigravityCliStatus.version || 'Connected').split('\n')[0].trim();
-        text.textContent = `Antigravity CLI Ready (${verShort})`;
-        badge.className = 'status-pill status-pill--ready';
-      }
       if (optAg) {
-        optAg.textContent = 'Antigravity CLI (Connected - Zero API Key)';
+        const verShort = (antigravityCliStatus.version || '').split('\n')[0].trim();
+        optAg.textContent = verShort
+          ? `Antigravity CLI (Lokal • ${verShort})`
+          : 'Antigravity CLI (Terhubung • Zero-Key)';
       }
       if (manualRefresh) {
         showToast('Antigravity CLI terhubung dan siap digunakan!');
       }
     } else {
-      if (dot && text && badge) {
-        dot.className = 'status-dot';
-        text.textContent = 'CLI Offline (Local Heuristic Active)';
-        badge.className = 'status-pill status-pill--fallback';
-      }
       if (optAg) {
         optAg.textContent = 'Antigravity CLI (Fallback Heuristic)';
       }
@@ -880,17 +1067,13 @@ async function checkAntigravityStatus(manualRefresh = false) {
   } catch (err) {
     // Running as static file:// without server.py
     antigravityCliStatus = { available: false, version: null, path: null, checked: true };
-    if (dot && text && badge) {
-      dot.className = 'status-dot';
-      text.textContent = 'Mode Statis (Jalankan run.bat untuk CLI)';
-      badge.className = 'status-pill status-pill--offline';
-    }
     if (manualRefresh) {
       showToast('Server lokal belum aktif. Jalankan run.bat untuk mengaktifkan Antigravity CLI.');
     }
   }
 
   handleProviderChange();
+  updateEnginePillLabel();
 }
 
 // ============================================================================
@@ -1013,9 +1196,13 @@ function handleProviderChange() {
     }
   }
   saveSettings();
+  updateEnginePillLabel();
 }
 
-function toggleApiKeyVisibility() {
+function toggleApiKeyVisibility(event) {
+  if (event && typeof event.stopPropagation === 'function') {
+    event.stopPropagation();
+  }
   const input = document.getElementById('apiKeyInput');
   const icon = document.getElementById('eyeIcon');
   if (!input || !icon) return;
@@ -1120,10 +1307,18 @@ function updatePersonalizationBadge(configOverride) {
   if (cfg.customConstraints) activeCount += 1;
   if (cfg.effort && cfg.effort !== 'medium') activeCount += 1;
 
+  const presetEl = document.getElementById('presetSelect');
+  const reasoningEl = document.getElementById('reasoningMode');
+  const concEl = document.getElementById('promptConciseness');
+  if (presetEl && presetEl.value && presetEl.value !== 'general') activeCount += 1;
+  if (reasoningEl && reasoningEl.value && reasoningEl.value !== 'cot') activeCount += 1;
+  if (concEl && concEl.value && concEl.value !== 'sharp') activeCount += 1;
+
   const badge = document.getElementById('personalizationBadge');
   if (badge) {
-    badge.textContent = activeCount > 0 ? `${activeCount} Aktif` : 'Default';
+    badge.textContent = activeCount > 0 ? String(activeCount) : '0';
     if (badge.classList) {
+      badge.classList.toggle('hidden', activeCount === 0);
       badge.classList.toggle('is-active', activeCount > 0);
     }
   }
@@ -1162,17 +1357,29 @@ function resetPersonalization() {
     const profileEl = document.getElementById('userProfileInput');
     const constraintsEl = document.getElementById('customConstraintsInput');
     const effortEl = document.getElementById('cliEffortLevel');
+    const presetEl = document.getElementById('presetSelect');
+    const reasoningEl = document.getElementById('reasoningMode');
+    const concEl = document.getElementById('promptConciseness');
 
     if (audienceEl) audienceEl.value = '';
     if (toneEl) toneEl.value = '';
     if (profileEl) profileEl.value = '';
     if (constraintsEl) constraintsEl.value = '';
     if (effortEl) effortEl.value = 'medium';
+    if (presetEl) presetEl.value = 'general';
+    state.preset = 'general';
+    if (reasoningEl) reasoningEl.value = 'cot';
+    if (concEl) concEl.value = 'sharp';
+    state.conciseness = 'sharp';
 
+    document.querySelectorAll('.preset-chip[data-preset]').forEach((chip) => {
+      chip.classList.remove('active-preset');
+    });
+    updateActiveDomainPill('general');
     updatePersonalizationBadge(state.personalization);
     saveSettings();
     compileFinalPrompt();
-    showToast('Personalisasi direset ke Default.');
+    showToast('Pengaturan lanjutan direset ke Default.');
   }
   return getPersonalizationConfig();
 }
@@ -1371,10 +1578,14 @@ function applyDomainPreset(presetKey, silent = false) {
         chip.classList.remove('active-preset');
       }
     });
+    updateActiveDomainPill(resolvedKey);
   }
 
   if (!resolvedKey || resolvedKey === 'general' || !DOMAIN_CATALOG[resolvedKey]) {
-    if (typeof document !== 'undefined') compileFinalPrompt();
+    if (typeof document !== 'undefined') {
+      updatePersonalizationBadge();
+      compileFinalPrompt();
+    }
     return null;
   }
 
@@ -1398,7 +1609,10 @@ function applyDomainPreset(presetKey, silent = false) {
     if (instEl) instEl.value = sanitizeAntiSlop(preset.instructions);
     if (conEl) conEl.value = sanitizeAntiSlop(preset.constraints);
     if (outEl) outEl.value = sanitizeAntiSlop(preset.outputFormat);
-    if (concEl && preset.conciseness) concEl.value = preset.conciseness;
+    if (concEl && preset.conciseness) {
+      concEl.value = preset.conciseness;
+      state.conciseness = preset.conciseness;
+    }
     if (fmtEl && preset.formatMode) {
       fmtEl.value = preset.formatMode;
       state.formatMode = preset.formatMode;
@@ -1417,6 +1631,8 @@ function applyDomainPreset(presetKey, silent = false) {
       updateAmbiguityChips(rawEl.value);
     }
 
+    updateOutputSourceBadge('heuristic', 'Preset Domain');
+    updatePersonalizationBadge();
     compileFinalPrompt();
 
     if (!silent) {
@@ -1435,19 +1651,25 @@ function loadExample(type, silent = false) {
   if (rawEl) rawEl.value = ex.raw;
 
   const resolvedPreset = resolvePresetId(ex.preset || 'general');
-  state.preset = resolvedPreset;
+  // On silent initial boot, keep explicit presetSelect in Auto-Detect ('general')
+  // so typing a new non-coding idea later isn't silently pinned to code_architecture.
+  const activeSelection = silent ? 'general' : resolvedPreset;
+  state.preset = activeSelection;
 
   if (typeof document !== 'undefined') {
     const presetSelect = document.getElementById('presetSelect');
-    if (presetSelect) presetSelect.value = resolvedPreset;
+    if (presetSelect) presetSelect.value = activeSelection;
 
     const chips = document.querySelectorAll('.preset-chip[data-preset]');
     chips.forEach((chip) => {
       chip.classList.toggle('active-preset', chip.getAttribute('data-preset') === resolvedPreset);
     });
+    updateActiveDomainPill(activeSelection);
+    updatePersonalizationBadge();
   }
 
-  generateWithLocalHeuristics(ex.raw, { preset: resolvedPreset });
+  generateWithLocalHeuristics(ex.raw, { preset: resolvedPreset, silent });
+  updateOutputSourceBadge('heuristic', 'Heuristic Lokal');
   updateAmbiguityChips(ex.raw);
   if (!silent) {
     showToast(`Contoh "${type.toUpperCase()}" dimuat dan diracik!`);
@@ -1459,6 +1681,16 @@ function clearRawInput() {
   if (rawEl) {
     rawEl.value = '';
     rawEl.focus();
+  }
+  state.preset = 'general';
+  if (typeof document !== 'undefined') {
+    const presetEl = document.getElementById('presetSelect');
+    if (presetEl) presetEl.value = 'general';
+    document.querySelectorAll('.preset-chip[data-preset]').forEach((chip) => {
+      chip.classList.remove('active-preset');
+    });
+    updateActiveDomainPill('general');
+    updatePersonalizationBadge();
   }
   updateAmbiguityChips('');
 }
@@ -1529,7 +1761,7 @@ function generateWithLocalHeuristics(rawText, options = {}) {
   if (lang === 'id') {
     if (isBeautyCopy) {
       role = 'Senior Beauty Copywriter & Brand Storyteller Spesialis Kosmetik & Skincare dengan keahlian psikologi konsumen, konversi media sosial, dan kepatuhan klaim BPOM.';
-      context = `Menyusun materi kampanye copywriting produk kecantikan/skincare yang persuasif, emosional, dan berkonversi tinggi untuk kebutuhan berikut:\n"${cleanRaw}"`;
+      context = `Menyusun materi kampanye copywriting produk kecantikan/skincare yang persuasif, emosional, dan berkonversi tinggi untuk kebutuhan berikut:\n> ${cleanRaw}`;
       const baseSteps = [
         '1. Analisis Target Audiens & Skin Concern: Petakan masalah utama kulit audiens, emosi pemicu pembelian, serta Unique Selling Proposition (USP) bahan aktif produk.',
         '2. Penyusunan Hook & Narasi Utama: Buat kalimat pembuka (hook) yang menghentikan scroll dalam 3 detik pertama diikuti manfaat nyata (benefit-driven).',
@@ -1641,7 +1873,7 @@ function generateWithLocalHeuristics(rawText, options = {}) {
         ? ` dengan fokus ${detectedStackStr}`
         : '';
       role = `${catPreset.role}${specFocus}`;
-      context = `${catPreset.context}\n\nKebutuhan spesifik pengguna:\n"${cleanRaw}"`;
+      context = `${catPreset.context}\n\nKebutuhan spesifik pengguna:\n> ${cleanRaw}`;
       instructions = catPreset.instructions;
       if (conciseness === 'detailed') {
         instructions += '\n5. Audit Kualitas & Variasi Skenario: Sertakan analisis risiko/edge cases utama serta contoh penerapan konkret yang siap dieksekusi.';
@@ -1653,7 +1885,7 @@ function generateWithLocalHeuristics(rawText, options = {}) {
       tip = `Domain ${catPreset.label} aktif${archNote}: 5 Pilar telah disesuaikan dengan kebutuhan spesifik Anda.`;
     } else {
       role = 'Konsultan Pakar Utama & Spesialis Pemecahan Masalah Strategis dengan pengalaman mendalam lintas disiplin dalam merancang solusi berstandar industri.';
-      context = `Menyelesaikan permintaan dan mencapai objektif berikut secara tuntas, presisi, dan terstruktur:\n"${cleanRaw}"`;
+      context = `Menyelesaikan permintaan dan mencapai objektif berikut secara tuntas, presisi, dan terstruktur:\n> ${cleanRaw}`;
       const baseSteps = [
         '1. Pemetaan Kebutuhan & Ruang Lingkup: Identifikasi sasaran utama, parameter kunci, serta asumsi dasar yang diperlukan agar solusi tepat sasaran.',
         '2. Penyusunan Solusi Inti Secara Sistematis: Kembangkan solusi langkah demi langkah secara logis, mendalam, dan langsung dapat dipraktikkan.',
@@ -2072,7 +2304,7 @@ function generateWithLocalHeuristics(rawText, options = {}) {
 
     if (enProfile) {
       role = `${enProfile.role}${specFocus && !enProfile.role.includes(detectedStackStr) ? specFocus : ''}`;
-      context = `Deliver a rigorous, production-grade ${domainLabel} solution focused on ${enProfile.focus} for the following objective:\n"${cleanRaw}"`;
+      context = `Deliver a rigorous, production-grade ${domainLabel} solution focused on ${enProfile.focus} for the following objective:\n> ${cleanRaw}`;
       const baseSteps = [...enProfile.steps];
       if (conciseness === 'detailed') {
         baseSteps.push('5. Trade-off Matrix & Edge-Case Deep Dive: Document key trade-offs, failure scenarios, and concrete optimization levers.');
@@ -2095,7 +2327,7 @@ function generateWithLocalHeuristics(rawText, options = {}) {
       tip = `Domain [${domainLabel}] synthesized in English${archNote} with domain-specific guardrails and verification.`;
     } else {
       role = `Principal Domain Architect & Senior Staff Specialist (${domainLabel})${specFocus} with 15+ years of production experience.`;
-      context = `Deliver a rigorous, production-grade solution for the following objective:\n"${cleanRaw}"`;
+      context = `Deliver a rigorous, production-grade solution for the following objective:\n> ${cleanRaw}`;
       const baseSteps = [
         '1. Scope & Contract Definition: Deconstruct core requirements, input/output invariants, and critical technical or operational assumptions.',
         '2. Architectural & Analytical Synthesis: Formulate a clean, modular, high-leverage solution grounded in first principles and industry best practices.',
@@ -2197,7 +2429,11 @@ function generateWithLocalHeuristics(rawText, options = {}) {
       outputFormat: (outEl ? outEl.value : cleanOutput),
     };
 
-    showAiTip(tip);
+    if (!options.silent) {
+      showAiTip(escapeHtml(tip));
+    } else {
+      showAiTip('');
+    }
     compileFinalPrompt();
   } else {
     state.currentPrompt = {
@@ -2341,6 +2577,7 @@ async function generateMasterPrompt() {
     setGeneratingState(true, 'Meracik (Heuristic)...');
     setTimeout(() => {
       generateWithLocalHeuristics(rawText);
+      updateOutputSourceBadge('heuristic', 'Heuristic Lokal');
       setGeneratingState(false);
       showToast('Master Prompt berhasil diracik!');
     }, 120);
@@ -2423,12 +2660,17 @@ async function generateMasterPrompt() {
       };
 
       if (data.engine === 'antigravity_cli' || data.engine === 'antigravity') {
-        const elapsed = data.elapsed_sec ? ` dalam ${data.elapsed_sec}d` : '';
+        updateOutputSourceBadge('cli', 'AI • CLI');
+        const elapsedNum = Number(data.elapsed_sec);
+        const elapsed = Number.isFinite(elapsedNum) && elapsedNum > 0
+          ? ` dalam ${escapeHtml(String(elapsedNum))}d`
+          : '';
         showAiTip(
           `<strong>Antigravity CLI Engine (${escapeHtml(data.model_used || 'default')}${elapsed}):</strong> ${escapeHtml(cleanTip || 'Prompt telah dioptimalkan secara mendalam oleh LLM Antigravity.')}`
         );
         showToast('Master Prompt berhasil diracik oleh Antigravity CLI!');
       } else {
+        updateOutputSourceBadge('heuristic', 'Heuristic Lokal');
         // Server gracefully fell back to heuristic
         showAiTip(
           `<strong>Fallback ke Local Heuristic:</strong> ${escapeHtml(data.fallback_reason || data.note || '')}<br/>${escapeHtml(cleanTip)}`
@@ -2441,6 +2683,7 @@ async function generateMasterPrompt() {
       if (err.name === 'AbortError') return;
       console.warn('Backend /api/generate tidak terjangkau, fallback ke heuristic:', err);
       generateWithLocalHeuristics(rawText);
+      updateOutputSourceBadge('heuristic', 'Heuristic Lokal');
       showAiTip(`<strong>Catatan Koneksi Lokal:</strong> Server lokal tidak merespons (${escapeHtml(err.message)}). Prompt tetap berhasil diracik menggunakan <em>Local 5-Pillar Heuristic Engine</em>.`);
       showToast('Diracik dengan Local Heuristic Engine.');
     } finally {
@@ -2456,6 +2699,7 @@ async function generateMasterPrompt() {
   if (!apiKey) {
     showToast('API Key kosong — beralih ke Antigravity CLI / Local Heuristic');
     generateWithLocalHeuristics(rawText);
+    updateOutputSourceBadge('heuristic', 'Heuristic Lokal');
     return;
   }
 
@@ -2474,16 +2718,19 @@ async function generateMasterPrompt() {
 
   const archSpecificRules = [];
   if (archSpec.reasoningPolicy === 'strip_cot') {
-    archSpecificRules.push('IMPORTANT: Target is a reasoning model. Do NOT include explicit Chain-of-Thought, "think step-by-step", or <thinking> directives in ANY field.');
-  } else if (archSpec.id === 'claude_fable_5_2') {
-    archSpecificRules.push('Claude Fable 5.2 Focus: Explain the rationale ("The Why") clearly, state a verifiable Definition of Done, use principle-based scope boundaries, and emphasize end-to-end outcome ownership.');
-  } else if (archSpec.id === 'claude_sonnet_4_6' || archSpec.id === 'claude_opus_4_6') {
-    archSpecificRules.push('Claude 4.6 Focus: Keep grounding context crisp for context-first prompt caching, write calm explicit directives with rationale behind constraints, and define measurable success criteria.');
-  } else if (archSpec.id === 'gemini_4_hydrogen') {
-    archSpecificRules.push('Gemini 4 Hydrogen Focus: Keep directives ultra-concise, imperative, action-first, and low-latency with an exact output template and zero verbose reasoning scaffolding.');
-  } else if (archSpec.id.startsWith('gemini_4_')) {
-    archSpecificRules.push('Gemini 4 Focus: Anchor grounding context first (1M cache prefix), separate evidence from instructions, enforce strict anti-hallucination rules, and specify a deterministic output contract.');
+    archSpecificRules.push('IMPORTANT: Target is a native reasoning model (OpenAI o1/o3/o4-mini or DeepSeek R1). Do NOT include explicit Chain-of-Thought, "think step-by-step", or <thinking> directives in ANY field.');
+  } else if (archSpec.id === 'claude_anthropic') {
+    archSpecificRules.push('Claude Best Practices: Place rich grounding context first, write calm explicit instructions with clear rationale (avoid aggressive ALL-CAPS shouting), and define measurable success criteria.');
+  } else if (archSpec.id === 'gemini_structured') {
+    archSpecificRules.push('Google Gemini Best Practices: Anchor background context and reference facts first, keep tasks strictly grounded in context, and enforce explicit anti-hallucination rules.');
+  } else if (archSpec.id === 'openai_gpt') {
+    archSpecificRules.push('ChatGPT (GPT-4o / GPT-5) Best Practices: Lead with direct, unambiguous actionable instructions, clear boundaries, and an exact structured output contract.');
+  } else if (archSpec.id === 'coding_agent') {
+    archSpecificRules.push('Coding Agent Best Practices: Enforce Read -> Minimal Surgical Edit -> Verify workflow, inspect existing invariants before editing, forbid placeholder TODOs, and include runnable verification commands.');
+  } else if (archSpec.id === 'visual_gen') {
+    archSpecificRules.push('Image AI Best Practices: Provide vivid subject, composition, lighting, and camera/style descriptors, crisp exclusion terms in constraints, and aspect-ratio hints in output_format.');
   }
+  archSpecificRules.push('Human Readability: Write clear, natural, scannable prose with zero cryptic internal codenames so the user can review the prompt easily before using it.');
 
   const concisenessRules = conciseness === 'sharp'
     ? 'SHARP / HIGH-DENSITY MODE: Keep every pillar razor-sharp, high signal-to-noise, imperative, and token-efficient (3-4 dense numbered steps, crisp bullets, zero padding or redundant prose).'
@@ -2566,6 +2813,7 @@ Respond ONLY with a valid JSON object matching this exact schema (no markdown fe
       systemPrompt: systemMetaPrompt,
       userPrompt: `Raw user request:\n"""\n${rawText}\n"""`,
       jsonMode: true,
+      signal: cloudController ? cloudController.signal : undefined,
     });
 
     const parsed = parseAIJsonResponse(aiResponseText);
@@ -2594,11 +2842,13 @@ Respond ONLY with a valid JSON object matching this exact schema (no markdown fe
     if (parsed.tip) {
       showAiTip(`<strong>Saran Optimasi AI:</strong> ${escapeHtml(parsed.tip)}`);
     }
+    updateOutputSourceBadge('cloud', 'AI • Cloud');
     compileFinalPrompt();
     showToast('Master Prompt berhasil diracik dengan Cloud AI!');
   } catch (err) {
     console.error('AI Generation Error:', err);
     generateWithLocalHeuristics(rawText);
+    updateOutputSourceBadge('heuristic', 'Heuristic Lokal');
     showToast(`Cloud API gagal (${err.message}). Dialihkan ke Heuristic Engine.`);
   } finally {
     if (activeGenerateController === cloudController) {
@@ -2781,8 +3031,9 @@ function getFormattedMasterPrompt(formatModeOverride = null, archOverride = null
     : (archEl ? archEl.value : (state.targetArch || 'standard_5pillar'));
   const archId = resolveArchitectureId(rawArch);
   const reasoningDirective = reasoningEl ? getReasoningDirective(reasoning, lang) : '';
+  const personalization = getPersonalizationConfig();
 
-  if (archId === 'standard_5pillar') {
+  if (archId === 'standard_5pillar' && (!langEl || lang === 'en') && !personalization.audience && !personalization.tone) {
     if (formatMode === 'xml') {
       return renderXmlFormat(blocks, lang, reasoningDirective);
     }
@@ -2792,8 +3043,6 @@ function getFormattedMasterPrompt(formatModeOverride = null, archOverride = null
     return renderMarkdownFormat(blocks, lang, reasoningDirective);
   }
 
-  const personalization = getPersonalizationConfig();
-
   return renderArchitecturePrompt(archId, blocks, formatMode, {
     lang,
     reasoningDirective,
@@ -2801,6 +3050,361 @@ function getFormattedMasterPrompt(formatModeOverride = null, archOverride = null
     audience: personalization.audience,
     tone: personalization.toneLabel || personalization.tone,
   });
+}
+
+// ============================================================================
+// SAFE ZERO-DEP MARKDOWN READER ENGINE (O(N) Linear Scanner, Strict Anti-XSS)
+// ============================================================================
+function sanitizeSafeUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') return null;
+  const cleaned = rawUrl.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  if (!cleaned) return null;
+  if (/^https?:\/\/[^\s<>'"]+$/i.test(cleaned)) {
+    return cleaned;
+  }
+  if (/^#[a-zA-Z0-9_-]+$/.test(cleaned)) {
+    return cleaned;
+  }
+  return null;
+}
+
+function formatInlineMarkdown(rawLine, allowLinks = true) {
+  const s = String(rawLine || '');
+  const len = s.length;
+  let out = '';
+  let plainBuf = '';
+  let i = 0;
+
+  let noBacktick = false;
+  let noDoubleStar = false;
+  let noStrike = false;
+  let noSingleStar = false;
+  let noLink = !allowLinks;
+
+  const flushPlain = () => {
+    if (plainBuf) {
+      out += escapeHtml(plainBuf);
+      plainBuf = '';
+    }
+  };
+
+  while (i < len) {
+    const ch = s[i];
+
+    // Inline code span: `code`
+    if (ch === '`' && !noBacktick) {
+      const end = s.indexOf('`', i + 1);
+      if (end > i + 1) {
+        flushPlain();
+        out += `<code class="md-inline-code">${escapeHtml(s.slice(i + 1, end))}</code>`;
+        i = end + 1;
+        continue;
+      }
+      if (end === -1) noBacktick = true;
+    }
+
+    // Safe Markdown link: [label](url)
+    if (ch === '[' && !noLink) {
+      const closeBracket = s.indexOf(']', i + 1);
+      if (closeBracket > i + 1 && s[closeBracket + 1] === '(') {
+        const closeParen = s.indexOf(')', closeBracket + 2);
+        if (closeParen > closeBracket + 2) {
+          const label = s.slice(i + 1, closeBracket);
+          const urlRaw = s.slice(closeBracket + 2, closeParen);
+          const safeUrl = sanitizeSafeUrl(urlRaw);
+          flushPlain();
+          if (safeUrl) {
+            out += `<a class="md-link" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${formatInlineMarkdown(label, false)}</a>`;
+          } else {
+            out += escapeHtml(label);
+          }
+          i = closeParen + 1;
+          continue;
+        }
+      }
+      if (closeBracket === -1) noLink = true;
+    }
+
+    // Bold: **text**
+    if (ch === '*' && s[i + 1] === '*' && !noDoubleStar) {
+      const end = s.indexOf('**', i + 2);
+      if (end > i + 2) {
+        const inner = s.slice(i + 2, end);
+        if (inner.trim()) {
+          flushPlain();
+          out += `<strong>${formatInlineMarkdown(inner, allowLinks)}</strong>`;
+          i = end + 2;
+          continue;
+        }
+      } else if (end === -1) {
+        noDoubleStar = true;
+      }
+    }
+
+    // Strikethrough: ~~text~~
+    if (ch === '~' && s[i + 1] === '~' && !noStrike) {
+      const end = s.indexOf('~~', i + 2);
+      if (end > i + 2) {
+        const inner = s.slice(i + 2, end);
+        if (inner.trim()) {
+          flushPlain();
+          out += `<del>${formatInlineMarkdown(inner, allowLinks)}</del>`;
+          i = end + 2;
+          continue;
+        }
+      } else if (end === -1) {
+        noStrike = true;
+      }
+    }
+
+    // Italic: *text* (avoid leading/trailing whitespace inside emphasis)
+    if (ch === '*' && s[i + 1] !== '*' && s[i + 1] !== ' ' && !noSingleStar) {
+      const end = s.indexOf('*', i + 1);
+      if (end > i + 1 && s[end - 1] !== ' ') {
+        const inner = s.slice(i + 1, end);
+        flushPlain();
+        out += `<em>${formatInlineMarkdown(inner, allowLinks)}</em>`;
+        i = end + 1;
+        continue;
+      }
+      if (end === -1) noSingleStar = true;
+    }
+
+    plainBuf += ch;
+    i += 1;
+  }
+
+  flushPlain();
+  return out;
+}
+
+function splitTableRow(line) {
+  let trimmed = String(line || '').trim();
+  if (trimmed.startsWith('|')) trimmed = trimmed.slice(1);
+  if (trimmed.endsWith('|')) trimmed = trimmed.slice(0, -1);
+  return trimmed.split('|').map((cell) => cell.trim());
+}
+
+function renderMarkdownToSafeHtml(markdownText) {
+  if (typeof markdownText !== 'string' || !markdownText.trim()) return '';
+  const lines = markdownText.replace(/\r\n?/g, '\n').split('\n');
+  const html = [];
+  let i = 0;
+
+  const isTableSep = (ln) => /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(ln);
+  const isFenceStart = (ln) => /^\s*```([a-zA-Z0-9_+#.-]{0,32})\s*$/.exec(ln);
+  const isHr = (ln) => /^\s*(?:---+|___+|\*\*\*+)\s*$/.test(ln);
+  const isHeading = (ln) => /^(#{1,4})\s+(.+?)\s*$/.exec(ln);
+  const isBlockquote = (ln) => /^\s*>\s?(.*)$/.exec(ln);
+  const isUl = (ln) => /^\s*[-*•]\s+(.+)$/.exec(ln);
+  const isOl = (ln) => /^\s*\d+[.)]\s+(.+)$/.exec(ln);
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+
+    // Fenced code block
+    const fence = isFenceStart(line);
+    if (fence) {
+      const lang = fence[1] || 'text';
+      const codeLines = [];
+      i += 1;
+      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) {
+        codeLines.push(lines[i]);
+        i += 1;
+      }
+      if (i < lines.length) i += 1; // skip closing fence
+      html.push(
+        `<div class="md-code-block"><div class="md-code-header"><span class="md-code-lang">${escapeHtml(lang)}</span></div><pre class="md-pre"><code>${escapeHtml(codeLines.join('\n'))}</code></pre></div>`
+      );
+      continue;
+    }
+
+    // Horizontal rule
+    if (isHr(line)) {
+      html.push('<hr class="md-hr" />');
+      i += 1;
+      continue;
+    }
+
+    // Heading (# .. ####)
+    const heading = isHeading(line);
+    if (heading) {
+      const lvl = heading[1].length;
+      html.push(`<h${lvl} class="md-h${lvl}">${formatInlineMarkdown(heading[2])}</h${lvl}>`);
+      i += 1;
+      continue;
+    }
+
+    // Pipe table
+    if (line.includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      const headers = splitTableRow(line);
+      i += 2;
+      const bodyRows = [];
+      while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
+        bodyRows.push(splitTableRow(lines[i]));
+        i += 1;
+      }
+      const thead = `<thead><tr>${headers.map((h) => `<th>${formatInlineMarkdown(h)}</th>`).join('')}</tr></thead>`;
+      const tbody = bodyRows.length > 0
+        ? `<tbody>${bodyRows.map((row) => `<tr>${headers.map((_, idx) => `<td>${formatInlineMarkdown(row[idx] || '')}</td>`).join('')}</tr>`).join('')}</tbody>`
+        : '';
+      html.push(`<div class="md-table-wrap"><table class="md-table">${thead}${tbody}</table></div>`);
+      continue;
+    }
+
+    // Blockquote
+    if (isBlockquote(line)) {
+      const quoteLines = [];
+      while (i < lines.length) {
+        const m = isBlockquote(lines[i]);
+        if (!m) break;
+        quoteLines.push(formatInlineMarkdown(m[1]));
+        i += 1;
+      }
+      html.push(`<blockquote class="md-blockquote"><p>${quoteLines.join('<br />')}</p></blockquote>`);
+      continue;
+    }
+
+    // Unordered list
+    if (isUl(line)) {
+      const items = [];
+      while (i < lines.length) {
+        const m = isUl(lines[i]);
+        if (!m) break;
+        items.push(`<li>${formatInlineMarkdown(m[1])}</li>`);
+        i += 1;
+      }
+      html.push(`<ul class="md-list md-ul">${items.join('')}</ul>`);
+      continue;
+    }
+
+    // Ordered list
+    if (isOl(line)) {
+      const items = [];
+      while (i < lines.length) {
+        const m = isOl(lines[i]);
+        if (!m) break;
+        items.push(`<li>${formatInlineMarkdown(m[1])}</li>`);
+        i += 1;
+      }
+      html.push(`<ol class="md-list md-ol">${items.join('')}</ol>`);
+      continue;
+    }
+
+    // Paragraph (stop at next blank or block token)
+    const paraLines = [];
+    while (i < lines.length) {
+      const cur = lines[i];
+      if (!cur.trim()) break;
+      if (paraLines.length > 0 && (isFenceStart(cur) || isHr(cur) || isHeading(cur) || isBlockquote(cur) || isUl(cur) || isOl(cur))) {
+        break;
+      }
+      if (paraLines.length > 0 && cur.includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+        break;
+      }
+      paraLines.push(formatInlineMarkdown(cur));
+      i += 1;
+    }
+    if (paraLines.length > 0) {
+      html.push(`<p class="md-p">${paraLines.join('<br />')}</p>`);
+    }
+  }
+
+  return html.join('\n');
+}
+
+function setOutputPreviewMode(mode) {
+  const nextMode = mode === 'raw' ? 'raw' : 'preview';
+  state.outputPreviewMode = nextMode;
+  if (typeof document === 'undefined') return nextMode;
+
+  const previewEl = document.getElementById('finalPromptPreview');
+  const rawEl = document.getElementById('finalPromptOutput');
+  const btnPrev = document.getElementById('btnPreviewMode');
+  const btnRaw = document.getElementById('btnRawEditMode');
+
+  const isPreview = nextMode === 'preview';
+  if (previewEl) previewEl.classList.toggle('hidden', !isPreview);
+  if (rawEl) {
+    rawEl.classList.toggle('hidden', isPreview);
+    if (!isPreview) autoResizeTextarea(rawEl);
+  }
+  if (btnPrev) btnPrev.classList.toggle('is-active', isPreview);
+  if (btnRaw) btnRaw.classList.toggle('is-active', !isPreview);
+
+  const captionEl = document.getElementById('readerModeCaption');
+  if (captionEl && !isPreview) {
+    const captionSpan = captionEl.querySelector('span');
+    if (captionSpan) {
+      const formatEl = document.getElementById('outputFormatMode');
+      const fmt = String((formatEl && formatEl.value) || state.formatMode || 'markdown').toUpperCase();
+      captionSpan.textContent = `Mode Edit Mentah (${fmt})`;
+    }
+  }
+
+  if (isPreview && rawEl) {
+    renderOutputPreviewSurface(rawEl.value);
+  }
+  return nextMode;
+}
+
+function renderOutputPreviewSurface(compiledText) {
+  if (typeof document === 'undefined') return;
+  const previewEl = document.getElementById('finalPromptPreview');
+  if (!previewEl) return;
+
+  const text = String(compiledText || '');
+  const formatEl = document.getElementById('outputFormatMode');
+  const fmt = String((formatEl && formatEl.value) || state.formatMode || 'markdown').toLowerCase();
+
+  const captionEl = document.getElementById('readerModeCaption');
+  if (captionEl) {
+    const captionSpan = captionEl.querySelector('span');
+    if (captionSpan) {
+      if (state.outputPreviewMode === 'raw') {
+        captionSpan.textContent = `Mode Edit Mentah (${fmt.toUpperCase()})`;
+      } else {
+        captionSpan.textContent = fmt === 'markdown'
+          ? 'Mode Baca Markdown'
+          : (fmt === 'xml' ? 'Pratinjau Struktur XML' : 'Pratinjau Teks Polos');
+      }
+    }
+  }
+
+  if (!text.trim()) {
+    previewEl.innerHTML = '<div class="md-empty-state"><p class="md-empty-title">Hasil prompt siap pakai akan tampil di sini</p><p class="md-empty-desc">Tulis ide singkat di kolom kiri lalu klik <strong>Racik Prompt</strong> atau tekan <kbd class="keycap">Ctrl+Enter</kbd>.</p></div>';
+    return;
+  }
+
+  if (fmt === 'markdown') {
+    previewEl.innerHTML = renderMarkdownToSafeHtml(text);
+  } else {
+    previewEl.innerHTML = '';
+    const pre = document.createElement('pre');
+    pre.className = 'md-raw-preview';
+    const code = document.createElement('code');
+    code.textContent = text;
+    pre.appendChild(code);
+    previewEl.appendChild(pre);
+  }
+}
+
+function handleRawOutputManualEdit() {
+  if (typeof document === 'undefined') return;
+  const finalOutEl = document.getElementById('finalPromptOutput');
+  if (!finalOutEl) return;
+  const text = finalOutEl.value || '';
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const estTokens = Math.ceil(words * 1.35);
+  const wordBadge = document.getElementById('wordCountBadge');
+  const tokenBadge = document.getElementById('tokenEstimateBadge');
+  if (wordBadge) wordBadge.textContent = `${words} kata`;
+  if (tokenBadge) tokenBadge.textContent = `~${estTokens} token`;
 }
 
 // ============================================================================
@@ -2839,10 +3443,13 @@ function compileFinalPrompt() {
   const finalOutEl = document.getElementById('finalPromptOutput');
   if (finalOutEl) {
     finalOutEl.value = compiled;
-    autoResizeTextarea(finalOutEl);
+    if (!finalOutEl.classList || !finalOutEl.classList.contains('hidden')) {
+      autoResizeTextarea(finalOutEl);
+    }
   }
+  renderOutputPreviewSurface(compiled);
 
-  // Update Annotated View
+  // Update Annotated View (safely null-guarded for legacy templates)
   const setAnnot = (id, val) => {
     const el = document.getElementById(id);
     if (el) el.textContent = val || '-';
@@ -2879,7 +3486,7 @@ function updateMetricsAndScore(blocks, compiledText) {
   const badge = document.getElementById('qualityBadge');
 
   if (bar) bar.style.width = `${score}%`;
-  if (badge) badge.textContent = `Skor Kualitas: ${score}%`;
+  if (badge) badge.textContent = `Skor: ${score}%`;
 
   if (bar && badge) {
     if (score >= 80) {
@@ -2932,6 +3539,9 @@ function updateMetricsAndScore(blocks, compiledText) {
     }
 
     diagContainer.innerHTML = chips.join('');
+    if (diagContainer.classList) {
+      diagContainer.classList.toggle('hidden', chips.length === 0);
+    }
     if (typeof window !== 'undefined' && window.lucide && typeof window.lucide.createIcons === 'function') {
       window.lucide.createIcons({ root: diagContainer });
     }
@@ -3142,7 +3752,23 @@ function regenerateSinglePillar(pillarKey) {
   };
   const pillarName = labelMap[pillarKey] || pillarKey;
 
+  const regenBtnMap = {
+    role: 'btnRegenRole',
+    context: 'btnRegenContext',
+    instructions: 'btnRegenInstructions',
+    constraints: 'btnRegenConstraints',
+    output: 'btnRegenOutput',
+  };
+
   return (async () => {
+    if (activeGenerateController) {
+      showToast('Proses peracikan sebelumnya masih berjalan, mohon tunggu sebentar...');
+      return null;
+    }
+    const regenController = typeof AbortController !== 'undefined' ? new AbortController() : {};
+    activeGenerateController = regenController;
+    const regenBtn = document.getElementById(regenBtnMap[pillarKey] || '');
+    if (regenBtn) regenBtn.disabled = true;
     setGeneratingState(true, `Meracik ulang ${pillarName}...`);
     try {
       if (canUseCli) {
@@ -3170,6 +3796,7 @@ function regenerateSinglePillar(pillarKey) {
             custom_constraints: personalization.customConstraints,
             effort: personalization.effort,
           }),
+          signal: regenController && regenController.signal ? regenController.signal : undefined,
         });
         const data = await res.json();
         if (!res.ok || !(data.ok || data.success)) {
@@ -3216,6 +3843,7 @@ Respond ONLY with a valid JSON object: { "${jsonKey}": "..." } (no markdown fenc
         systemPrompt: singleSystemPrompt,
         userPrompt: singleUserPrompt,
         jsonMode: true,
+        signal: regenController && regenController.signal ? regenController.signal : undefined,
       });
 
       let extracted = '';
@@ -3230,6 +3858,7 @@ Respond ONLY with a valid JSON object: { "${jsonKey}": "..." } (no markdown fenc
       }
       return applySinglePillarUpdate(pillarKey, extracted, `Pilar ${pillarName} diracik ulang via Cloud AI!`);
     } catch (err) {
+      if (err && err.name === 'AbortError') return null;
       console.warn(`Regenerasi AI pilar ${pillarKey} gagal, fallback ke Heuristic:`, err);
       return regenerateSinglePillarHeuristic(
         pillarKey,
@@ -3237,7 +3866,11 @@ Respond ONLY with a valid JSON object: { "${jsonKey}": "..." } (no markdown fenc
         `Pilar ${pillarName} diracik ulang (Fallback Local Heuristic).`
       );
     } finally {
-      setGeneratingState(false);
+      if (regenBtn) regenBtn.disabled = false;
+      if (activeGenerateController === regenController) {
+        activeGenerateController = null;
+        setGeneratingState(false);
+      }
     }
   })();
 }
@@ -3257,15 +3890,12 @@ function togglePlatformDropdown() {
 
 function openInPlatform(platform) {
   if (typeof document !== 'undefined') {
+    closeAllPopovers();
     const menu = document.getElementById('platformMenu');
-    if (menu) {
-      if (typeof menu.hidePopover === 'function') {
-        try {
-          menu.hidePopover();
-        } catch (_) {}
-      } else {
-        menu.classList.add('hidden');
-      }
+    if (menu && typeof menu.hasAttribute === 'function' && menu.hasAttribute('popover') && typeof menu.hidePopover === 'function') {
+      try {
+        menu.hidePopover();
+      } catch (_) {}
     }
   }
 
@@ -3364,7 +3994,8 @@ async function testPromptWithAI() {
       activeTestController.abort();
     } catch (_) {}
   }
-  activeTestController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const testController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  activeTestController = testController;
 
   // 1. Test directly with Local Antigravity CLI
   if (provider === 'antigravity_cli' || (provider === 'heuristic' && antigravityCliStatus.available)) {
@@ -3379,7 +4010,7 @@ async function testPromptWithAI() {
           prompt: finalPromptToTest,
           model: normalizeAgyModelName(model),
         }),
-        signal: activeTestController ? activeTestController.signal : undefined,
+        signal: testController ? testController.signal : undefined,
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
@@ -3410,14 +4041,19 @@ async function testPromptWithAI() {
         showToast(`Uji coba gagal: ${err.message}`);
       }
     } finally {
-      activeTestController = null;
-      if (btnTest) btnTest.disabled = false;
+      if (activeTestController === testController) {
+        activeTestController = null;
+        if (btnTest) btnTest.disabled = false;
+      }
     }
     return;
   }
 
   // 2. If user is in pure Heuristic mode without CLI or Cloud API Key
   if (provider === 'heuristic' || !apiKey) {
+    if (activeTestController === testController) {
+      activeTestController = null;
+    }
     if (outputEl) {
       outputEl.textContent = [
         'Mode Saat Ini: Local Heuristic (Tanpa Cloud API Key)',
@@ -3444,14 +4080,19 @@ async function testPromptWithAI() {
       systemPrompt: 'Follow the user Master Prompt instructions strictly and accurately.',
       userPrompt: finalPromptToTest,
       jsonMode: false,
+      signal: testController ? testController.signal : undefined,
     });
     if (outputEl) outputEl.textContent = responseText;
     showToast('Eksekusi uji coba selesai!');
   } catch (err) {
+    if (err && err.name === 'AbortError') return;
     if (outputEl) outputEl.textContent = `Gagal menjalankan uji coba:\n${err.message}`;
     showToast(`Uji coba gagal: ${err.message}`);
   } finally {
-    if (btnTest) btnTest.disabled = false;
+    if (activeTestController === testController) {
+      activeTestController = null;
+      if (btnTest) btnTest.disabled = false;
+    }
   }
 }
 
@@ -3551,7 +4192,7 @@ function autoRepairPromptFromTestResult() {
 // ============================================================================
 // UNIVERSAL CLOUD LLM FETCHER (Gemini, OpenAI, OpenRouter)
 // ============================================================================
-async function callLLMProvider({ provider, apiKey, model, systemPrompt, userPrompt, jsonMode }) {
+async function callLLMProvider({ provider, apiKey, model, systemPrompt, userPrompt, jsonMode, signal }) {
   if (provider === 'gemini') {
     const targetModel = model || 'gemini-2.5-flash';
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent`;
@@ -3570,6 +4211,7 @@ async function callLLMProvider({ provider, apiKey, model, systemPrompt, userProm
         'x-goog-api-key': apiKey,
       },
       body: JSON.stringify(payload),
+      signal,
     });
     if (!res.ok) {
       const errBody = await res.text();
@@ -3602,6 +4244,7 @@ async function callLLMProvider({ provider, apiKey, model, systemPrompt, userProm
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify(body),
+    signal,
   });
 
   if (!res.ok) {
@@ -3793,6 +4436,7 @@ function switchOutputView(mode) {
       tabClean.classList.remove('is-active');
       tabClean.setAttribute('aria-selected', 'false');
     }
+    setTimeout(autoResizeAllTextareas, 20);
   }
 }
 
@@ -3816,7 +4460,10 @@ function copyMasterPrompt() {
   const label = document.getElementById('btnCopyLabel');
   const icon = document.getElementById('btnCopyIcon');
   if (btn && label) {
-    const originalLabel = label.textContent;
+    if (!btn.dataset.originalLabel) {
+      btn.dataset.originalLabel = label.textContent || 'Salin';
+    }
+    const originalLabel = btn.dataset.originalLabel;
     label.textContent = 'Tersalin!';
     btn.classList.add('btn-copy--copied');
     if (icon) {
@@ -3896,7 +4543,7 @@ function setGeneratingState(isLoading, customLabel = 'Meracik...') {
   } else {
     btn.disabled = false;
     btn.classList.remove('is-loading');
-    text.textContent = 'Racik Master Prompt';
+    text.textContent = 'Racik Prompt';
     icon.classList.remove('animate-spin-fast');
   }
 }
@@ -4238,11 +4885,10 @@ function restoreHistoryItem(id) {
     chip.classList.toggle('active-preset', chip.getAttribute('data-preset') === resolvedPreset);
   });
 
+  updateActiveDomainPill(item.preset);
   updateAmbiguityChips(item.raw || '');
   compileFinalPrompt();
-  if (!isDesktopViewport()) {
-    toggleHistoryDrawer(false);
-  }
+  toggleHistoryDrawer(false);
   showToast('Prompt berhasil dimuat ke editor!');
 }
 
@@ -4275,18 +4921,6 @@ function toggleHistoryDrawer(forceState) {
   const backdrop = document.getElementById('historyBackdrop');
   if (!drawer) return;
 
-  if (isDesktopViewport()) {
-    const isCurrentlyOpen = !drawer.classList.contains('is-collapsed');
-    const willOpen = typeof forceState === 'boolean' ? forceState : !isCurrentlyOpen;
-    drawer.classList.toggle('is-collapsed', !willOpen);
-    drawer.classList.remove('is-open');
-    updateHistoryDrawerA11y(drawer, backdrop, { isDesktop: true, isOpen: willOpen, restoreFocus: false });
-    if (willOpen) {
-      syncServerHistory();
-    }
-    return;
-  }
-
   const willOpen = typeof forceState === 'boolean'
     ? forceState
     : !drawer.classList.contains('is-open');
@@ -4294,12 +4928,12 @@ function toggleHistoryDrawer(forceState) {
   if (willOpen) {
     lastDrawerTriggerEl = (document.activeElement && document.activeElement !== document.body)
       ? document.activeElement
-      : document.getElementById('btnHistoryDrawer');
+      : document.getElementById(state.drawerTab === 'presets' ? 'btnPresetsDrawer' : 'btnHistoryDrawer');
   }
 
   drawer.classList.remove('is-collapsed');
   drawer.classList.toggle('is-open', willOpen);
-  updateHistoryDrawerA11y(drawer, backdrop, { isDesktop: false, isOpen: willOpen, restoreFocus: !willOpen });
+  updateHistoryDrawerA11y(drawer, backdrop, { isOpen: willOpen, restoreFocus: !willOpen });
   if (willOpen) {
     syncServerHistory();
   }
@@ -4341,7 +4975,8 @@ function escapeHtml(str) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 // ============================================================================
@@ -4447,5 +5082,11 @@ if (typeof module !== 'undefined' && module.exports) {
     getPersonalizationConfig,
     handlePersonalizationChange,
     resetPersonalization,
+    sanitizeSafeUrl,
+    renderMarkdownToSafeHtml,
+    setOutputPreviewMode,
+    toggleAdvancedSettings,
+    openStudioDrawer,
+    switchDrawerTab,
   };
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Prompt Builder Studio v3.3 — Canonical Domain Catalog, 27 Prompt Architectures & Render Engine.
+Prompt Builder Studio — Canonical Domain Catalog, 8 Curated Prompt Architectures & Render Engine.
 Pure Python 3 stdlib module (zero external dependencies).
 """
 
@@ -69,8 +69,8 @@ DOMAIN_CATALOG = {
         "category": "engineering",
         "label": "Frontend & UI Systems",
         "icon": "monitor",
-        "recommended_arch": "claude_sonnet_4_6",
-        "format_mode": "xml",
+        "recommended_arch": "claude_anthropic",
+        "format_mode": "markdown",
         "conciseness": "sharp",
         "raw_idea": "Build an accessible responsive React + TypeScript dashboard with keyboard navigation and dark tokens",
         "role": (
@@ -110,7 +110,7 @@ DOMAIN_CATALOG = {
         "category": "engineering",
         "label": "SQL & Analytics Engineering",
         "icon": "layers",
-        "recommended_arch": "data_sql_analytics",
+        "recommended_arch": "openai_gpt",
         "format_mode": "markdown",
         "conciseness": "sharp",
         "raw_idea": "Write a BigQuery/PostgreSQL CTE query to compute 30-day cohort retention and net revenue retention",
@@ -152,7 +152,7 @@ DOMAIN_CATALOG = {
         "icon": "cpu",
         "recommended_arch": "openai_reasoning",
         "format_mode": "markdown",
-        "conciseness": "sharp",
+        "conciseness": "detailed",
         "raw_idea": "Build a leakage-free churn prediction pipeline with stratified CV, SHAP explainability, and calibration",
         "role": (
             "Act as a Principal Machine Learning Scientist & Applied Statistician with deep expertise in "
@@ -191,7 +191,7 @@ DOMAIN_CATALOG = {
         "category": "engineering",
         "label": "DevOps, Cloud & SRE",
         "icon": "terminal-square",
-        "recommended_arch": "risen",
+        "recommended_arch": "standard_5pillar",
         "format_mode": "markdown",
         "conciseness": "sharp",
         "raw_idea": "Create a zero-downtime Docker + GitHub Actions CI/CD deployment pipeline with rollback and health probes",
@@ -231,7 +231,7 @@ DOMAIN_CATALOG = {
         "category": "engineering",
         "label": "Cybersecurity & Red Team Audit",
         "icon": "shield-alert",
-        "recommended_arch": "red_team_audit",
+        "recommended_arch": "claude_anthropic",
         "format_mode": "xml",
         "conciseness": "sharp",
         "raw_idea": "Perform an OWASP API Security Top 10 threat model and auth/RBAC audit on a multi-tenant web service",
@@ -273,7 +273,7 @@ DOMAIN_CATALOG = {
         "category": "ai_agents",
         "label": "Autonomous Agents & MCP",
         "icon": "bot",
-        "recommended_arch": "antigravity_agent",
+        "recommended_arch": "coding_agent",
         "format_mode": "xml",
         "conciseness": "sharp",
         "raw_idea": "Architect an autonomous MCP coding agent with bounded retries, tool routing policy, and verification gates",
@@ -313,7 +313,7 @@ DOMAIN_CATALOG = {
         "category": "ai_agents",
         "label": "Meta-Prompting & Prompt Ops",
         "icon": "sparkles",
-        "recommended_arch": "claude_opus_4_6",
+        "recommended_arch": "claude_anthropic",
         "format_mode": "xml",
         "conciseness": "sharp",
         "raw_idea": "Build a meta-prompt system that converts vague user ideas into deterministic 5-pillar model-native prompts",
@@ -353,7 +353,7 @@ DOMAIN_CATALOG = {
         "category": "ai_agents",
         "label": "QA, Testing & Root-Cause Debugging",
         "icon": "wrench",
-        "recommended_arch": "cove_audit",
+        "recommended_arch": "openai_reasoning",
         "format_mode": "markdown",
         "conciseness": "sharp",
         "raw_idea": "Diagnose a flaky concurrency race condition in pytest and design a deterministic regression test matrix",
@@ -393,7 +393,7 @@ DOMAIN_CATALOG = {
         "category": "ai_agents",
         "label": "API & Structured JSON Contracts",
         "icon": "sliders-horizontal",
-        "recommended_arch": "structured_json_api",
+        "recommended_arch": "openai_gpt",
         "format_mode": "markdown",
         "conciseness": "sharp",
         "raw_idea": "Define an OpenAPI 3.1 + RFC 8259 JSON Schema contract for an idempotent webhook ingestion API",
@@ -435,7 +435,7 @@ DOMAIN_CATALOG = {
         "category": "business_ops",
         "label": "Business Strategy & Operations",
         "icon": "briefcase",
-        "recommended_arch": "costar",
+        "recommended_arch": "standard_5pillar",
         "format_mode": "markdown",
         "conciseness": "sharp",
         "raw_idea": "Develop a B2B SaaS go-to-market expansion strategy with unit economics, channel mix, and 90-day KPIs",
@@ -475,7 +475,7 @@ DOMAIN_CATALOG = {
         "category": "business_ops",
         "label": "Marketing & Conversion Copywriting",
         "icon": "wand-2",
-        "recommended_arch": "costar",
+        "recommended_arch": "standard_5pillar",
         "format_mode": "markdown",
         "conciseness": "sharp",
         "raw_idea": "Write high-converting landing page copy and 3 ad angles for a local skincare serum launch",
@@ -516,9 +516,9 @@ DOMAIN_CATALOG = {
         "category": "business_ops",
         "label": "Product Management & PRD",
         "icon": "compass",
-        "recommended_arch": "crispe",
+        "recommended_arch": "standard_5pillar",
         "format_mode": "markdown",
-        "conciseness": "sharp",
+        "conciseness": "detailed",
         "raw_idea": "Draft a crisp PRD with user stories, acceptance criteria, non-goals, and RICE prioritization for mobile checkout",
         "role": (
             "Act as a Principal Product Manager specialized in discovery framing, crisp PRDs, "
@@ -556,7 +556,7 @@ DOMAIN_CATALOG = {
         "category": "business_ops",
         "label": "Finance, FP&A & Valuation",
         "icon": "check-square",
-        "recommended_arch": "cove_audit",
+        "recommended_arch": "openai_reasoning",
         "format_mode": "markdown",
         "conciseness": "sharp",
         "raw_idea": "Build a 3-scenario SaaS cash-flow and EBITDA sensitivity model with explicit unit-economics assumptions",
@@ -596,9 +596,9 @@ DOMAIN_CATALOG = {
         "category": "business_ops",
         "label": "Legal, Contracts & Compliance",
         "icon": "lock",
-        "recommended_arch": "gemini_4_argon",
+        "recommended_arch": "gemini_structured",
         "format_mode": "markdown",
-        "conciseness": "sharp",
+        "conciseness": "detailed",
         "raw_idea": "Review a B2B SaaS MSA and Data Processing Addendum for GDPR/UU PDP risk clauses and redline proposals",
         "role": (
             "Act as a Senior Commercial Legal Operations & Regulatory Compliance Analyst specialized in "
@@ -638,9 +638,9 @@ DOMAIN_CATALOG = {
         "category": "research_creative",
         "label": "Academic & Empirical Research",
         "icon": "graduation-cap",
-        "recommended_arch": "tot_research",
+        "recommended_arch": "openai_reasoning",
         "format_mode": "markdown",
-        "conciseness": "sharp",
+        "conciseness": "detailed",
         "raw_idea": "Design a mixed-methods empirical research framework with null hypotheses, statistical tests, and validity controls",
         "role": (
             "Act as a Senior Research Methodologist & Principal Academic Reviewer specialized in "
@@ -680,9 +680,9 @@ DOMAIN_CATALOG = {
         "category": "research_creative",
         "label": "Education & Socratic Tutoring",
         "icon": "user-check",
-        "recommended_arch": "socratic_tutor",
+        "recommended_arch": "standard_5pillar",
         "format_mode": "markdown",
-        "conciseness": "sharp",
+        "conciseness": "detailed",
         "raw_idea": "Act as a Socratic calculus tutor guiding a beginner through chain rule derivatives via interactive checkpoints",
         "role": (
             "Act as a Master Educator & Socratic Mentor specialized in cognitive scaffolding, "
@@ -720,7 +720,7 @@ DOMAIN_CATALOG = {
         "category": "research_creative",
         "label": "Technical Writing & Docs",
         "icon": "list-ordered",
-        "recommended_arch": "care_framework",
+        "recommended_arch": "standard_5pillar",
         "format_mode": "markdown",
         "conciseness": "sharp",
         "raw_idea": "Write a developer-ready README, quickstart runbook, and Architecture Decision Record (ADR) for a CLI tool",
@@ -799,8 +799,8 @@ DOMAIN_CATALOG = {
         "category": "research_creative",
         "label": "Short-Form Content & Video Scripts",
         "icon": "play",
-        "recommended_arch": "rtf_compact",
-        "format_mode": "plain",
+        "recommended_arch": "standard_5pillar",
+        "format_mode": "markdown",
         "conciseness": "sharp",
         "raw_idea": "Write a 60-second YouTube Shorts / Reels educational script with a 3-second pattern-interrupt hook",
         "role": (
@@ -836,460 +836,219 @@ DOMAIN_CATALOG = {
 
 LEGACY_PRESET_ALIASES = {
     "code": "code_architecture",
+    "coding": "code_architecture",
     "creative": "creative_visual",
+    "visual": "creative_visual",
     "general": "general",
 }
 
 # ---------------------------------------------------------------------------
-# 3. Canonical Prompt Architectures (27: 14 model_native + 6 strategic + 7 advanced)
+# 3. Canonical Architecture Groups (2) & Curated Prompt Architectures (8)
 # ---------------------------------------------------------------------------
+ARCHITECTURE_GROUPS = {
+    "popular_ai": "Model AI Populer",
+    "specialized": "Spesialis & Kreatif",
+}
+
 PROMPT_ARCHITECTURES = {
-    # --- model_native (14) ---
+    # --- popular_ai (6) ---
     "standard_5pillar": {
         "id": "standard_5pillar",
-        "group": "model_native",
-        "label": "Standard 5-Pillar (Universal)",
-        "short_label": "Standard 5-Pillar",
+        "group": "popular_ai",
+        "label": "Universal (Semua AI)",
+        "short_label": "Universal 5-Pillar",
         "reasoning_policy": "standard",
         "default_format": "markdown",
-        "badge": "5-Pillar",
+        "badge": "Universal",
         "badge_tone": "indigo",
-        "hint": "Universal balanced 5-pillar structure compatible with all frontier LLMs.",
+        "hint": "Balanced 5-pillar structure (Role, Context, Instructions, Constraints, Output) reliable across all AI models.",
         "llm_guidance": (
-            "Assemble all 5 explicit pillars (Role, Context, Instructions, Constraints, Output Schema) "
-            "with crisp domain specificity and verifiable acceptance criteria."
-        ),
-    },
-    "claude_sonnet_4_6": {
-        "id": "claude_sonnet_4_6",
-        "group": "model_native",
-        "label": "Claude Sonnet 4.6 (Precision XML)",
-        "short_label": "Sonnet 4.6 XML",
-        "reasoning_policy": "xml_thinking",
-        "default_format": "xml",
-        "badge": "Sonnet 4.6",
-        "badge_tone": "cyan",
-        "hint": "Context-first XML caching prefix with calm rationale-driven directives and explicit success criteria.",
-        "llm_guidance": (
-            "Optimize for Claude Sonnet 4.6: place grounding context first for prompt caching, "
-            "write calm explicit instructions with clear rationale (no ALL-CAPS shouting), and define concrete success criteria."
-        ),
-    },
-    "claude_opus_4_6": {
-        "id": "claude_opus_4_6",
-        "group": "model_native",
-        "label": "Claude Opus 4.6 (Adaptive Deep Synthesis)",
-        "short_label": "Opus 4.6 Deep",
-        "reasoning_policy": "adaptive_thinking",
-        "default_format": "xml",
-        "badge": "Opus 4.6",
-        "badge_tone": "indigo",
-        "hint": "Deep architectural synthesis delegating decomposition via native effort='high' without overprompting.",
-        "llm_guidance": (
-            "Optimize for Claude Opus 4.6: lead with grounding context and expert identity, state high-leverage "
-            "synthesis objectives and trade-off evaluation criteria without micro-management or ALL-CAPS shouting."
-        ),
-    },
-    "claude_fable_5_2": {
-        "id": "claude_fable_5_2",
-        "group": "model_native",
-        "label": "Claude Fable 5.2 (Outcome Ownership & Long-Horizon)",
-        "short_label": "Fable 5.2 Harness",
-        "reasoning_policy": "autonomous_effort",
-        "default_format": "xml",
-        "badge": "Fable 5.2",
-        "badge_tone": "amber",
-        "hint": "Autonomous long-horizon harness emphasizing outcome ownership, anti early-stops, and principle-based scope.",
-        "llm_guidance": (
-            "Optimize for Claude Fable 5.2 long-horizon autonomy: specify Context & Rationale (the Why), "
-            "outcome-driven Definition of Done, full ownership without forced delegation, and principle-based boundaries "
-            "avoiding brittle absolute ALWAYS/NEVER logic traps."
-        ),
-    },
-    "gemini_4_neon": {
-        "id": "gemini_4_neon",
-        "group": "model_native",
-        "label": "Gemini 4 Neon (Balanced Workhorse)",
-        "short_label": "Gemini 4 Neon",
-        "reasoning_policy": "standard",
-        "default_format": "markdown",
-        "badge": "Context-First",
-        "badge_tone": "cyan",
-        "hint": "Context-first 1M cache prefix (>=4,096 tokens) with strict grounding bridge and thinking_level='high'.",
-        "llm_guidance": (
-            "Optimize for Gemini 4 Neon: place rich grounding context strictly FIRST for 1M implicit context caching, "
-            "separate facts from imperative directives, and enforce strict anti-hallucination grounding rules."
-        ),
-    },
-    "gemini_4_carbon": {
-        "id": "gemini_4_carbon",
-        "group": "model_native",
-        "label": "Gemini 4 Carbon (Frontier Deep Architecture)",
-        "short_label": "Gemini 4 Carbon",
-        "reasoning_policy": "adaptive_thinking",
-        "default_format": "markdown",
-        "badge": "1M Frontier",
-        "badge_tone": "indigo",
-        "hint": "Heavyweight frontier flagship layout for long-horizon architecture, multi-file audits, and deep verification.",
-        "llm_guidance": (
-            "Optimize for Gemini 4 Carbon flagship: lead with static system reference context (1M cache prefix), "
-            "frame long-horizon architectural objectives, deep verification trade-offs, security invariants, and complete deliverables."
-        ),
-    },
-    "gemini_4_argon": {
-        "id": "gemini_4_argon",
-        "group": "model_native",
-        "label": "Gemini 4 Argon (Enterprise Multi-Domain)",
-        "short_label": "Gemini 4 Argon",
-        "reasoning_policy": "standard",
-        "default_format": "markdown",
-        "badge": "Enterprise",
-        "badge_tone": "cyan",
-        "hint": "Enterprise multi-domain reasoning tailored for finance, legal, compliance, and systems governance.",
-        "llm_guidance": (
-            "Optimize for Gemini 4 Argon enterprise workflows: anchor domain evidence first, specify governance authority, "
-            "structured analytical workflow, audit/compliance guardrails, and executive output contracts."
-        ),
-    },
-    "gemini_4_hydrogen": {
-        "id": "gemini_4_hydrogen",
-        "group": "model_native",
-        "label": "Gemini 4 Hydrogen (Fast Imperative Executor)",
-        "short_label": "Gemini 4 Hydrogen",
-        "reasoning_policy": "none",
-        "default_format": "markdown",
-        "badge": "Fast Executor",
-        "badge_tone": "emerald",
-        "hint": "Concise action-first executor (thinking_level='low') tuned for parallel subagents and high-frequency tasks.",
-        "llm_guidance": (
-            "Optimize for Gemini 4 Hydrogen fast executor: keep prompt ultra-imperative, concise, and action-first "
-            "with zero lengthy philosophy or preamble overhead (thinking_level='low')."
-        ),
-    },
-    "antigravity_agent": {
-        "id": "antigravity_agent",
-        "group": "model_native",
-        "label": "Antigravity Agent (Orchestrator-Executor + MCP)",
-        "short_label": "Antigravity Agent",
-        "reasoning_policy": "standard",
-        "default_format": "xml",
-        "badge": "Agent Loop",
-        "badge_tone": "emerald",
-        "hint": "Orchestrator (Gemini 4 Neon/Carbon/Argon) -> Parallel Executor (Gemini 4 Hydrogen) + MCP & Verification Gate.",
-        "llm_guidance": (
-            "Structure instructions for Antigravity autonomous orchestration: Orchestrator (Gemini 4 Neon/Carbon/Argon) "
-            "dispatching parallel Gemini 4 Hydrogen executors, Plan -> Execute -> Observe -> Verify loop, MCP tool policy, "
-            "surgical scope guardrails, and empirical verification gates."
+            "Synthesize a balanced, crystal-clear 5-pillar prompt (Role, Context, Instructions, Constraints, Output Format) "
+            "that reads naturally for humans and performs reliably across all major AI models."
         ),
     },
     "openai_gpt": {
         "id": "openai_gpt",
-        "group": "model_native",
-        "label": "OpenAI GPT-5 / 4.1 (Instructions-First)",
-        "short_label": "GPT-5 / 4.1",
+        "group": "popular_ai",
+        "label": "ChatGPT (GPT-4o / GPT-5)",
+        "short_label": "ChatGPT",
         "reasoning_policy": "standard",
         "default_format": "markdown",
-        "badge": "GPT-5 / 4.1",
+        "badge": "GPT-4o / 5",
         "badge_tone": "indigo",
-        "hint": "Instructions-first Markdown hierarchy per GPT-5 / 4.1 guide with # Final Persistence Reminder.",
+        "hint": "Instructions-first Markdown structure tailored to OpenAI ChatGPT (GPT-4o & GPT-5) best practices with a concise final reminder.",
         "llm_guidance": (
-            "Write literal, unambiguous Instructions-First Markdown directives tailored for OpenAI GPT-5 / 4.1, "
-            "placing # Instructions before # Reference Context and closing with # Final Persistence Reminder."
+            "Follow OpenAI ChatGPT (GPT-4o / GPT-5) best practices: use literal, unambiguous instructions, "
+            "clear Markdown structure with instructions ahead of reference context, concrete constraints, and an exact output format."
+        ),
+    },
+    "claude_anthropic": {
+        "id": "claude_anthropic",
+        "group": "popular_ai",
+        "label": "Claude (Sonnet & Opus)",
+        "short_label": "Claude",
+        "reasoning_policy": "xml_thinking",
+        "default_format": "xml",
+        "badge": "Claude",
+        "badge_tone": "cyan",
+        "hint": "Context-first layout with clean semantic XML tags, calm rationale-driven instructions, and quality self-check tailored for Claude.",
+        "llm_guidance": (
+            "Follow Anthropic Claude (Sonnet & Opus) best practices: anchor background context first for strong grounding and caching, "
+            "write calm rationale-driven instructions without aggressive ALL-CAPS shouting, and specify clear verification criteria."
+        ),
+    },
+    "gemini_structured": {
+        "id": "gemini_structured",
+        "group": "popular_ai",
+        "label": "Google Gemini (Pro & Flash)",
+        "short_label": "Google Gemini",
+        "reasoning_policy": "standard",
+        "default_format": "markdown",
+        "badge": "Gemini",
+        "badge_tone": "cyan",
+        "hint": "Places reference context and facts first before a direct imperative task, paired with explicit anti-hallucination grounding for Google Gemini.",
+        "llm_guidance": (
+            "Follow Google Gemini (Pro & Flash) best practices: place reference context and facts first, "
+            "separate factual context cleanly from the direct imperative task, enforce explicit anti-hallucination grounding, and specify a structured output format."
         ),
     },
     "openai_reasoning": {
         "id": "openai_reasoning",
-        "group": "model_native",
-        "label": "OpenAI o3 / o4-mini (CoT-Stripped)",
-        "short_label": "o3 / o4-mini",
+        "group": "popular_ai",
+        "label": "OpenAI Reasoning (o1 / o3 / o4-mini)",
+        "short_label": "OpenAI o1 / o3",
         "reasoning_policy": "strip_cot",
         "default_format": "markdown",
-        "badge": "CoT Auto-Stripped",
+        "badge": "Reasoning",
         "badge_tone": "amber",
-        "hint": "Minimalist goal-first specification; automatically strips CoT directives that degrade o-series reasoning.",
+        "hint": "Minimalist goal-first specification for OpenAI reasoning models (o1 / o3 / o4-mini); automatically strips manual CoT directives.",
         "llm_guidance": (
-            "Keep specification minimalist and goal-first. NEVER include 'think step-by-step', 'Chain-of-Thought', "
-            "or '<thinking>' directives; focus strictly on requirements, hard constraints, and acceptance criteria."
+            "Follow OpenAI reasoning model (o1 / o3 / o4-mini) best practices: keep specifications minimalist, direct, and goal-first. "
+            "NEVER include manual Chain-of-Thought ('think step-by-step') or <thinking> instructions; focus on exact requirements, hard constraints, and success criteria."
         ),
     },
     "deepseek_r1": {
         "id": "deepseek_r1",
-        "group": "model_native",
-        "label": "DeepSeek R1 (Zero-Shot Direct User-Turn)",
+        "group": "popular_ai",
+        "label": "DeepSeek R1 (Reasoning)",
         "short_label": "DeepSeek R1",
         "reasoning_policy": "strip_cot",
         "default_format": "plain",
-        "badge": "CoT Auto-Stripped",
+        "badge": "Zero-Shot",
         "badge_tone": "amber",
-        "hint": "Zero-shot direct user-turn spec (no separate system prompt/few-shot, temp=0.6) with automatic CoT stripping.",
+        "hint": "Direct zero-shot single-turn format ready to paste into DeepSeek R1 with automatic CoT stripping and zero few-shot clutter.",
         "llm_guidance": (
-            "Use direct zero-shot user-turn framing without separate system prompts, few-shot examples, or explicit CoT "
-            "instructions (target inference temp=0.6). State exact objective, task specification, constraints, and output format."
+            "Follow DeepSeek R1 best practices: write a compact, zero-shot single user-turn prompt with no separate system-prompt overhead, "
+            "no few-shot clutter, and NO manual Chain-of-Thought or <thinking> directives. State goal, task, constraints, and expected output directly."
         ),
     },
+    # --- specialized (2) ---
     "coding_agent": {
         "id": "coding_agent",
-        "group": "model_native",
-        "label": "Coding Agent (Surgical Diff)",
+        "group": "specialized",
+        "label": "Coding Agent (Cursor / Claude Code / Copilot)",
         "short_label": "Coding Agent",
         "reasoning_policy": "standard",
         "default_format": "markdown",
-        "badge": "Surgical Diff",
+        "badge": "Coding",
         "badge_tone": "emerald",
-        "hint": "Read -> Edit -> Verify workflow optimized for IDE coding agents and surgical diffs.",
+        "hint": "Read codebase -> minimal surgical diff -> automated CLI verification workflow tailored for Cursor, Claude Code, and GitHub Copilot.",
         "llm_guidance": (
-            "Emphasize codebase invariant inspection before editing, minimal surgical diffs, "
-            "no speculative abstractions, and concrete CLI verification commands."
-        ),
-    },
-    "local_small_llm": {
-        "id": "local_small_llm",
-        "group": "model_native",
-        "label": "Local / Small LLM (7B–14B Compact)",
-        "short_label": "Local LLM 7B-14B",
-        "reasoning_policy": "none",
-        "default_format": "plain",
-        "badge": "Low-Token",
-        "badge_tone": "muted",
-        "hint": "Flat, low-token compact template tuned for Ollama, Llama, Qwen, and edge models.",
-        "llm_guidance": (
-            "Keep wording ultra-clear, flat, and low-token with numbered atomic steps and an explicit "
-            "fill-in output template suitable for 7B-14B local models."
-        ),
-    },
-
-    # --- strategic_frameworks (6) ---
-    "costar": {
-        "id": "costar",
-        "group": "strategic_frameworks",
-        "label": "CO-STAR Framework",
-        "short_label": "CO-STAR",
-        "reasoning_policy": "standard",
-        "default_format": "markdown",
-        "badge": "CO-STAR",
-        "badge_tone": "indigo",
-        "hint": "Context, Objective, Style, Tone, Audience, Response — gold standard for business & copywriting.",
-        "llm_guidance": (
-            "Frame pillars cleanly for CO-STAR (Context, Objective, Style, Tone, Audience, Response Format), "
-            "highlighting buyer alignment, persuasion clarity, and exact deliverable format."
-        ),
-    },
-    "risen": {
-        "id": "risen",
-        "group": "strategic_frameworks",
-        "label": "RISEN Framework",
-        "short_label": "RISEN",
-        "reasoning_policy": "standard",
-        "default_format": "markdown",
-        "badge": "RISEN",
-        "badge_tone": "indigo",
-        "hint": "Role, Instructions, Steps, End Goal, Narrowing — ideal for multi-step operational procedures.",
-        "llm_guidance": (
-            "Decompose into clear Role, high-level Instructions, sequential Steps, measurable End Goal, "
-            "and strict Narrowing constraints."
-        ),
-    },
-    "crispe": {
-        "id": "crispe",
-        "group": "strategic_frameworks",
-        "label": "CRISPE Framework",
-        "short_label": "CRISPE",
-        "reasoning_policy": "standard",
-        "default_format": "markdown",
-        "badge": "CRISPE",
-        "badge_tone": "indigo",
-        "hint": "Capacity & Role, Insight, Statement, Personality, Experiment — built for product & ideation.",
-        "llm_guidance": (
-            "Highlight deep domain Insight, sharp Statement of work, explicit Personality guardrails, "
-            "and Experimentation / variant generation criteria."
-        ),
-    },
-    "care_framework": {
-        "id": "care_framework",
-        "group": "strategic_frameworks",
-        "label": "CARE Framework",
-        "short_label": "CARE",
-        "reasoning_policy": "standard",
-        "default_format": "markdown",
-        "badge": "CARE",
-        "badge_tone": "indigo",
-        "hint": "Context, Action, Result, Example — calibrated for technical writing and documentation.",
-        "llm_guidance": (
-            "Ground Context & Role, specify concrete Action and verifiable Result constraints, "
-            "and include a crisp Example / Calibration pattern."
-        ),
-    },
-    "rtf_compact": {
-        "id": "rtf_compact",
-        "group": "strategic_frameworks",
-        "label": "RTF Ultra-Compact",
-        "short_label": "RTF Compact",
-        "reasoning_policy": "none",
-        "default_format": "plain",
-        "badge": "Ultra-Compact",
-        "badge_tone": "muted",
-        "hint": "Minimalist Role -> Task -> Format layout for rapid content and high-velocity workflows.",
-        "llm_guidance": (
-            "Condense ruthlessly into crisp Role, Task, and Format with zero wasted tokens."
-        ),
-    },
-    "structured_json_api": {
-        "id": "structured_json_api",
-        "group": "strategic_frameworks",
-        "label": "Structured JSON / API Contract",
-        "short_label": "JSON API",
-        "reasoning_policy": "none",
-        "default_format": "markdown",
-        "badge": "Schema-Locked",
-        "badge_tone": "cyan",
-        "hint": "RFC 8259 raw JSON-only contract for backend extraction and tool-calling pipelines.",
-        "llm_guidance": (
-            "Mandate RFC 8259 strict raw JSON output only (no markdown fences, no prose, explicit nullability "
-            "and field types) suitable for automated JSON parsers."
-        ),
-    },
-
-    # --- advanced_reasoning (7) ---
-    "react_mcp": {
-        "id": "react_mcp",
-        "group": "advanced_reasoning",
-        "label": "ReAct Tool-Use Protocol",
-        "short_label": "ReAct Loop",
-        "reasoning_policy": "standard",
-        "default_format": "xml",
-        "badge": "ReAct Loop",
-        "badge_tone": "emerald",
-        "hint": "Thought -> Action -> Observation -> Reflection loop capped at max_iterations=8.",
-        "llm_guidance": (
-            "Structure for iterative ReAct reasoning (Thought -> Action -> Observation -> Reflection) "
-            "with explicit max_iterations=8 budget and strict tool-call safety."
-        ),
-    },
-    "tot_research": {
-        "id": "tot_research",
-        "group": "advanced_reasoning",
-        "label": "Tree-of-Thoughts Research",
-        "short_label": "ToT Research",
-        "reasoning_policy": "standard",
-        "default_format": "markdown",
-        "badge": "Multi-Branch",
-        "badge_tone": "cyan",
-        "hint": "Explores 3 independent solution branches, scores evidence, prunes weak paths, and synthesizes.",
-        "llm_guidance": (
-            "Structure multi-branch evaluation: generate 3 distinct hypotheses/approaches, score against "
-            "explicit criteria, prune weak branches, and synthesize the strongest conclusion."
-        ),
-    },
-    "cove_audit": {
-        "id": "cove_audit",
-        "group": "advanced_reasoning",
-        "label": "Chain-of-Verification (4-Stage CoVe)",
-        "short_label": "4-Stage CoVe",
-        "reasoning_policy": "standard",
-        "default_format": "markdown",
-        "badge": "4-Stage CoVe",
-        "badge_tone": "amber",
-        "hint": "Baseline -> Verification Questions -> Independent Fact-Check -> Verified Final Output.",
-        "llm_guidance": (
-            "Embed 4-stage Chain-of-Verification (Baseline Draft, Verification Questions, Independent Fact-Check, "
-            "Verified Final Output) to eliminate hallucinations in high-stakes audits."
-        ),
-    },
-    "red_team_audit": {
-        "id": "red_team_audit",
-        "group": "advanced_reasoning",
-        "label": "Red Team Adversarial Audit",
-        "short_label": "Red Team",
-        "reasoning_policy": "standard",
-        "default_format": "xml",
-        "badge": "Red Team",
-        "badge_tone": "rose",
-        "hint": "Adversarial XML brief with strict Rules of Engagement and CVSS-ranked finding schema.",
-        "llm_guidance": (
-            "Frame authorized adversarial threat analysis with explicit target scope, attack vectors, "
-            "rules of engagement, and severity-ranked remediation schema."
-        ),
-    },
-    "socratic_tutor": {
-        "id": "socratic_tutor",
-        "group": "advanced_reasoning",
-        "label": "Socratic Pedagogical Tutor",
-        "short_label": "Socratic",
-        "reasoning_policy": "standard",
-        "default_format": "markdown",
-        "badge": "Socratic",
-        "badge_tone": "emerald",
-        "hint": "Guided discovery dialogue that scaffolds learner insight without answer-dumping.",
-        "llm_guidance": (
-            "Design interactive Socratic scaffolding: diagnose baseline, ask targeted probing questions, "
-            "give graduated hints, and recap mastery without premature answer dumping."
+            "Follow AI coding assistant (Cursor / Claude Code / GitHub Copilot) best practices: require inspecting existing codebase and invariants first, "
+            "applying minimal surgical diffs, enforcing edge-case and security guardrails, and supplying exact CLI verification commands."
         ),
     },
     "visual_gen": {
         "id": "visual_gen",
-        "group": "advanced_reasoning",
-        "label": "Visual / Image Engine Syntax",
-        "short_label": "Visual Syntax",
+        "group": "specialized",
+        "label": "Image AI (Midjourney / Flux / Imagen)",
+        "short_label": "Image AI",
         "reasoning_policy": "none",
         "default_format": "plain",
-        "badge": "Visual Syntax",
+        "badge": "Visual",
         "badge_tone": "cyan",
-        "hint": "Midjourney v6.1 / Flux / SDXL ready PROMPT + NEGATIVE PROMPT / --no + PARAMETERS.",
+        "hint": "Produces ready-to-paste PROMPT, NEGATIVE PROMPT / --no, auto-detected --ar PARAMETERS, plus a readable visual brief for Midjourney, Flux, and Imagen.",
         "llm_guidance": (
-            "Synthesize visual subject, lighting, camera/lens descriptors, clean negative tokens, "
-            "and aspect ratio/engine parameters (--ar, --v 6.1, --style raw)."
-        ),
-    },
-    "data_sql_analytics": {
-        "id": "data_sql_analytics",
-        "group": "advanced_reasoning",
-        "label": "Data & SQL Safe Analytics",
-        "short_label": "SQL Safe",
-        "reasoning_policy": "standard",
-        "default_format": "markdown",
-        "badge": "SQL Safe",
-        "badge_tone": "emerald",
-        "hint": "CTE-first, grain-explicit, read-only SQL analytics protocol with reconciliation checks.",
-        "llm_guidance": (
-            "Mandate explicit grain definition, modular CTE-first SQL, NULL/fan-out safety, "
-            "strict read-only guardrails, and reconciliation validation queries."
+            "Follow generative image prompting (Midjourney / Flux / Imagen) best practices: specify concrete visual subject, framing, "
+            "materials, lighting, lens/style descriptors, clean negative exclusions, and aspect-ratio parameters."
         ),
     },
 }
 
 LEGACY_ARCHITECTURE_ALIASES = {
-    "claude_anthropic": "claude_sonnet_4_6",
-    "claude_4": "claude_sonnet_4_6",
-    "claude_sonnet": "claude_sonnet_4_6",
-    "sonnet_4_6": "claude_sonnet_4_6",
-    "claude_opus": "claude_opus_4_6",
-    "opus_4_6": "claude_opus_4_6",
-    "claude_fable": "claude_fable_5_2",
-    "fable_5": "claude_fable_5_2",
-    "fable_5_2": "claude_fable_5_2",
-    "gemini_structured": "gemini_4_neon",
-    "gemini": "gemini_4_neon",
-    "gemini_4": "gemini_4_neon",
-    "gemini_neon": "gemini_4_neon",
-    "neon": "gemini_4_neon",
-    "gemini_2_5": "gemini_4_neon",
-    "gemini_3": "gemini_4_neon",
-    "gemini_carbon": "gemini_4_carbon",
-    "carbon": "gemini_4_carbon",
-    "gemini_argon": "gemini_4_argon",
-    "argon": "gemini_4_argon",
-    "gemini_hydrogen": "gemini_4_hydrogen",
-    "hydrogen": "gemini_4_hydrogen",
+    # -> claude_anthropic
+    "claude": "claude_anthropic",
+    "claude_4": "claude_anthropic",
+    "claude_sonnet": "claude_anthropic",
+    "sonnet_4_6": "claude_anthropic",
+    "claude_sonnet_4_6": "claude_anthropic",
+    "claude_opus": "claude_anthropic",
+    "opus_4_6": "claude_anthropic",
+    "claude_opus_4_6": "claude_anthropic",
+    "claude_fable": "claude_anthropic",
+    "fable_5": "claude_anthropic",
+    "fable_5_2": "claude_anthropic",
+    "claude_fable_5_2": "claude_anthropic",
+    "red_team_audit": "claude_anthropic",
+    # -> gemini_structured
+    "gemini": "gemini_structured",
+    "google_gemini": "gemini_structured",
+    "gemini_4": "gemini_structured",
+    "gemini_neon": "gemini_structured",
+    "neon": "gemini_structured",
+    "gemini_2_5": "gemini_structured",
+    "gemini_3": "gemini_structured",
+    "gemini_4_neon": "gemini_structured",
+    "gemini_carbon": "gemini_structured",
+    "carbon": "gemini_structured",
+    "gemini_4_carbon": "gemini_structured",
+    "gemini_argon": "gemini_structured",
+    "argon": "gemini_structured",
+    "gemini_4_argon": "gemini_structured",
+    "gemini_hydrogen": "gemini_structured",
+    "hydrogen": "gemini_structured",
+    "gemini_4_hydrogen": "gemini_structured",
+    # -> openai_gpt
+    "chatgpt": "openai_gpt",
+    "gpt": "openai_gpt",
+    "gpt_4o": "openai_gpt",
+    "gpt4o": "openai_gpt",
     "gpt_5": "openai_gpt",
     "gpt5": "openai_gpt",
     "gpt_4_1": "openai_gpt",
     "openai_gpt5": "openai_gpt",
+    "structured_json_api": "openai_gpt",
+    "data_sql_analytics": "openai_gpt",
+    # -> openai_reasoning
     "o1": "openai_reasoning",
     "o3": "openai_reasoning",
     "o4_mini": "openai_reasoning",
     "openai_o3": "openai_reasoning",
+    "tot_research": "openai_reasoning",
+    "cove_audit": "openai_reasoning",
+    # -> deepseek_r1
     "deepseek": "deepseek_r1",
     "r1": "deepseek_r1",
+    # -> coding_agent
+    "cursor": "coding_agent",
+    "claude_code": "coding_agent",
+    "copilot": "coding_agent",
+    "antigravity_agent": "coding_agent",
+    "react_mcp": "coding_agent",
+    # -> visual_gen
+    "midjourney": "visual_gen",
+    "flux": "visual_gen",
+    "imagen": "visual_gen",
+    "image_ai": "visual_gen",
+    # -> standard_5pillar
+    "universal": "standard_5pillar",
+    "costar": "standard_5pillar",
+    "risen": "standard_5pillar",
+    "crispe": "standard_5pillar",
+    "care_framework": "standard_5pillar",
+    "rtf_compact": "standard_5pillar",
+    "socratic_tutor": "standard_5pillar",
+    "local_small_llm": "standard_5pillar",
 }
 
 
@@ -1327,7 +1086,7 @@ def resolve_preset_id(preset):
 
 
 def resolve_architecture_id(architecture):
-    """Resolves canonical 27 architecture IDs and legacy aliases; falls back to 'standard_5pillar'."""
+    """Resolves canonical 8 architecture IDs and legacy aliases; falls back to 'standard_5pillar'."""
     norm = _safe_str(architecture).lower()
     if norm in PROMPT_ARCHITECTURES:
         return norm
@@ -1358,16 +1117,16 @@ def get_architecture_meta(arch_id):
 _COT_LINE_ONLY_RE = re.compile(
     r"^[ \t]*(?:[-*•]\s*|\d+[.)]\s*)?"
     r"(?:"
-    r"let['’]?s\s+think\s+step[- ]by[- ]step"
+    r"(?:\*{0,2})?(?:Protokol Penalaran|Reasoning Protocol)(?:\*{0,2})?\s*:"
+    r"|let['’]?s\s+think\s+step[- ]by[- ]step"
     r"|think\s+step[- ]by[- ]step"
     r"|reason\s+step[- ]by[- ]step"
     r"|chain[- ]of[- ]thought"
     r"|show\s+your\s+(?:step[- ]by[- ]step\s+)?(?:reasoning|thinking|work)"
     r"|explain\s+your\s+(?:internal\s+)?(?:reasoning|thinking)"
-    r"|berpikir(?:lah)?\s+langkah\s+demi\s+langkah"
-    r"|pikirkan\s+langkah\s+demi\s+langkah"
+    r"|(?:berpikir(?:lah)?|pikirkan|uraikan\s+alur\s+penalaran)\s+(?:secara\s+sistematis\s+)?langkah\s+demi\s+langkah"
     r"|tunjukkan\s+(?:proses|langkah)\s+berpikir"
-    r")[^\n]{0,160}$",
+    r")[^\n]{0,180}$",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -1378,13 +1137,14 @@ _COT_INLINE_RE = re.compile(
     r"|reason\s+step[- ]by[- ]step"
     r"|work\s+through\s+this\s+step[- ]by[- ]step"
     r"|take\s+a\s+deep\s+breath\s+and\s+work\s+through\s+this\s+step[- ]by[- ]step"
+    r"|(?:secara\s+sistematis\s+)?(?:berpikir(?:lah)?|pikirkan|uraikan\s+alur\s+penalaran)\s+(?:secara\s+sistematis\s+)?langkah\s+demi\s+langkah(?:\s*\(\s*chain[- ]of[- ]thought\s*\))?"
+    r"|langkah\s+demi\s+langkah\s*\(\s*chain[- ]of[- ]thought\s*\)"
+    r"|\(\s*chain[- ]of[- ]thought\s*\)"
     r"|chain[- ]of[- ]thought(?:\s*\(cot\))?"
     r"|\(\s*cot\s*\)"
     r"|show\s+your\s+(?:step[- ]by[- ]step\s+)?(?:reasoning|thinking|work|thought\s+process)"
     r"|explain\s+your\s+(?:internal\s+)?(?:reasoning|thinking|thought\s+process)"
     r"|use\s+<thinking>\s+tags?(?:\s+to\s+reason)?"
-    r"|berpikir(?:lah)?\s+langkah\s+demi\s+langkah"
-    r"|pikirkan\s+langkah\s+demi\s+langkah"
     r"|tunjukkan\s+(?:proses|langkah)\s+berpikir(?:\s+anda)?"
     r"|jelaskan\s+penalaran\s+internal(?:\s+anda)?"
     r")(?:\s+scaffolding)?",
@@ -1564,7 +1324,7 @@ def detect_domain(text, preset="general"):
 
 
 # ---------------------------------------------------------------------------
-# 6. Multi-Architecture Renderer (All 27 Architectures x Markdown/XML/Plain)
+# 6. Multi-Architecture Renderer (8 Curated Architectures x Markdown/XML/Plain)
 # ---------------------------------------------------------------------------
 def _xml_block(root_tag, sections, root_attrs=""):
     """Renders indented XML block from list of (tag, content, attrs_str) tuples."""
@@ -1649,9 +1409,24 @@ def _append_reasoning_directive(text, directive, markdown_bold=False, lang="en")
     return f"{text}\n\n{line}" if text else line
 
 
+def _extract_ar_ratio(text):
+    """Detects aspect ratio (e.g. '4:5', '9:16', '1:1', '16:9') from text cues."""
+    src = (text or "")[:4000]
+    m_flag = re.search(r"--ar\s+(\d{1,2}:\d{1,2})", src, re.IGNORECASE)
+    if m_flag:
+        return m_flag.group(1)
+    m_ratio = re.search(r"\b(16:9|9:16|1:1|4:5|5:4|3:2|2:3|4:3|3:4|21:9)\b", src)
+    if m_ratio:
+        return m_ratio.group(1)
+    if re.search(r"\b(?:tiktok|reels|shorts|story|stories|vertical|portrait)\b", src, re.IGNORECASE):
+        return "9:16"
+    if re.search(r"\b(?:instagram\s+feed|square|avatar|icon|logo)\b", src, re.IGNORECASE):
+        return "1:1"
+    return "16:9"
+
+
 def _extract_ar_flag(text):
-    m = re.search(r"--ar\s+\d+:\d+", text or "", re.IGNORECASE)
-    return m.group(0) if m else "--ar 16:9"
+    return f"--ar {_extract_ar_ratio(text)}"
 
 
 def _extract_negative_visual_terms(constraints):
@@ -1682,6 +1457,24 @@ def _extract_ctx_field(context_text, labels):
     return ""
 
 
+def _enrich_context_with_audience_tone(context, audience, tone, is_id=False, has_any=True):
+    """Appends explicit options.audience / options.tone to context when absent (no-op if omitted or already present)."""
+    if not has_any:
+        return context
+    extra = []
+    ctx_low = context.lower() if context else ""
+    if audience and audience.lower() not in ctx_low:
+        lbl = "Audiens Target" if is_id else "Target Audience"
+        extra.append(f"{lbl}: {audience}")
+    if tone and tone.lower() not in ctx_low:
+        lbl = "Gaya Bahasa" if is_id else "Tone"
+        extra.append(f"{lbl}: {tone}")
+    if not extra:
+        return context
+    extra_block = "\n".join(extra)
+    return f"{context}\n{extra_block}" if context else extra_block
+
+
 def _render_standard_5pillar(
     role,
     context,
@@ -1691,8 +1484,13 @@ def _render_standard_5pillar(
     reasoning_directive="",
     lang="en",
 ):
-    """EXACT legacy 5-pillar Markdown / XML / Plain rendering when reasoning_directive is empty."""
+    """
+    Renders Universal 5-Pillar prompt in Markdown, XML, and Plain formats.
+    - lang == 'en': preserves EXACT legacy headings for backward compatibility.
+    - lang == 'id': renders crisp, natural Indonesian headings.
+    """
     has_any = any((role, context, instructions, constraints, output_schema))
+    is_id = _safe_str(lang).lower() == "id"
     md_inst = (
         _append_reasoning_directive(instructions, reasoning_directive, markdown_bold=True, lang=lang)
         if (has_any and reasoning_directive)
@@ -1704,17 +1502,48 @@ def _render_standard_5pillar(
         else instructions
     )
 
+    if is_id:
+        md_titles = (
+            "## 1. Peran & Keahlian",
+            "## 2. Konteks & Tujuan",
+            "## 3. Langkah Kerja",
+            "## 4. Batasan & Aturan",
+            "## 5. Format Output & Verifikasi",
+        )
+        plain_titles = (
+            "PERAN & KEAHLIAN:",
+            "KONTEKS & TUJUAN:",
+            "LANGKAH KERJA:",
+            "BATASAN & ATURAN:",
+            "FORMAT OUTPUT & VERIFIKASI:",
+        )
+    else:
+        md_titles = (
+            "## 1. Role & Expertise",
+            "## 2. Context & Objective",
+            "## 3. Step-by-Step Instructions",
+            "## 4. Negative Constraints & Guardrails",
+            "## 5. Output Schema & Verification",
+        )
+        plain_titles = (
+            "ROLE & EXPERTISE:",
+            "CONTEXT & OBJECTIVE:",
+            "INSTRUCTIONS:",
+            "CONSTRAINTS & GUARDRAILS:",
+            "OUTPUT FORMAT:",
+        )
+
     md_parts = []
     if role:
-        md_parts.append(f"## 1. Role & Expertise\n{role}")
+        md_parts.append(f"{md_titles[0]}\n{role}")
     if context:
-        md_parts.append(f"## 2. Context & Objective\n{context}")
+        md_parts.append(f"{md_titles[1]}\n{context}")
     if md_inst:
-        md_parts.append(f"## 3. Step-by-Step Instructions\n{md_inst}")
+        md_parts.append(f"{md_titles[2]}\n{md_inst}")
     if constraints:
-        md_parts.append(f"## 4. Negative Constraints & Guardrails\n{constraints}")
+        md_parts.append(f"{md_titles[3]}\n{constraints}")
     if output_schema:
-        md_parts.append(f"## 5. Output Schema & Verification\n{output_schema}")
+        md_parts.append(f"{md_titles[4]}\n{output_schema}")
 
     xml_parts = ["<master_prompt>"]
     if role:
@@ -1731,15 +1560,15 @@ def _render_standard_5pillar(
 
     plain_parts = []
     if role:
-        plain_parts.append(f"ROLE & EXPERTISE:\n{role}")
+        plain_parts.append(f"{plain_titles[0]}\n{role}")
     if context:
-        plain_parts.append(f"CONTEXT & OBJECTIVE:\n{context}")
+        plain_parts.append(f"{plain_titles[1]}\n{context}")
     if plain_inst:
-        plain_parts.append(f"INSTRUCTIONS:\n{plain_inst}")
+        plain_parts.append(f"{plain_titles[2]}\n{plain_inst}")
     if constraints:
-        plain_parts.append(f"CONSTRAINTS & GUARDRAILS:\n{constraints}")
+        plain_parts.append(f"{plain_titles[3]}\n{constraints}")
     if output_schema:
-        plain_parts.append(f"OUTPUT FORMAT:\n{output_schema}")
+        plain_parts.append(f"{plain_titles[4]}\n{output_schema}")
 
     return {
         "markdown": "\n\n".join(md_parts),
@@ -1756,10 +1585,10 @@ def render_prompt_formats(
     options=None,
 ):
     """
-    Renders 5-pillar prompt data across Markdown, XML, and Plain formats for all 27 architectures.
-    When architecture='standard_5pillar' and reasoning_mode is empty/'direct', output matches exact legacy strings.
-    Accepts optional `options` dict (e.g., audience, tone) while keeping 100% backward compatibility.
-    Safely sanitizes non-string/boolean/None pillar values via _safe_str.
+    Renders 5-pillar prompt data across Markdown, XML, and Plain formats for all 8 curated architectures.
+    - Preserves exact legacy EN headings for standard_5pillar when reasoning_mode is empty/'direct' and no extra audience/tone options.
+    - Propagates explicit options.audience / options.tone into context cleanly when not already present.
+    - Safely sanitizes non-string/boolean/None pillar values via _safe_str.
     """
     if not isinstance(pillar_data, dict):
         pillar_data = {}
@@ -1778,16 +1607,9 @@ def render_prompt_formats(
     constraints = _safe_str(pillar_data.get("constraints"))
     output_schema = _first_str(pillar_data, "output_schema", "outputSchema", "output_format", "output")
 
-    user_audience = (
-        _safe_str(opts.get("audience"))
-        or _safe_str(pillar_data.get("audience"))
-        or _extract_ctx_field(context, ("Target Audience", "Audiens Target"))
-    )
-    user_tone = (
-        _safe_str(opts.get("tone"))
-        or _safe_str(pillar_data.get("tone"))
-        or _extract_ctx_field(context, ("Communication Tone", "Nada Komunikasi"))
-    )
+    explicit_audience = _safe_str(opts.get("audience"))
+    explicit_tone = _safe_str(opts.get("tone"))
+    raw_input_hint = _safe_str(opts.get("raw_input")) or _safe_str(opts.get("rawInput"))
 
     if cot_stripped:
         role = strip_cot_directives(role)
@@ -1795,8 +1617,18 @@ def render_prompt_formats(
         instructions = strip_cot_directives(instructions)
         constraints = strip_cot_directives(constraints)
         output_schema = strip_cot_directives(output_schema)
+        explicit_audience = strip_cot_directives(explicit_audience)
+        explicit_tone = strip_cot_directives(explicit_tone)
 
     has_any = any((role, context, instructions, constraints, output_schema))
+    context = _enrich_context_with_audience_tone(
+        context,
+        explicit_audience,
+        explicit_tone,
+        is_id=is_id,
+        has_any=has_any,
+    )
+
     reasoning_directive = (
         _resolve_reasoning_directive(reasoning_mode, lang=norm_lang)
         if (policy == "standard" and has_any)
@@ -1823,914 +1655,305 @@ def render_prompt_formats(
         else instructions
     )
 
-    # --- Claude Family (Sonnet 4.6 / Opus 4.6 / Fable 5.2) ---
-    if arch_id == "claude_sonnet_4_6":
-        sonnet_note = (
-            "- Terapkan batasan di atas secara tenang dan berbasis alasan tanpa basa-basi."
-            if is_id
-            else "- Apply each constraint with calm clarity and rationale; rely on clean XML boundaries."
-        )
-        sonnet_constraints = _join_non_empty(constraints, sonnet_note if has_any else "", sep="\n")
-        success_criteria = (
-            (
-                "Pastikan setiap klaim berakar pada <context>, seluruh batasan dipatuhi, dan keluaran sesuai <output_format>."
-                if is_id
-                else "Verify every claim is grounded in <context>, constraints are honored, and output matches <output_format>."
-            )
-            if has_any
-            else ""
-        )
-        md = _md_block([
-            ("Context (Grounding First)", context),
-            ("Role", role),
-            ("Explicit Instructions", instructions),
-            ("Constraints & Rationale", sonnet_constraints),
-            ("Output Format", output_schema),
-            ("Success Criteria", success_criteria),
-        ])
-        xml = _xml_block(
-            "claude_sonnet_prompt",
-            [
-                ("context", context),
-                ("role", role),
-                ("instructions", instructions),
-                ("constraints", sonnet_constraints),
-                ("output_format", output_schema),
-                ("success_criteria", success_criteria),
-            ],
-            root_attrs='architecture="claude_sonnet_4_6" caching_prefix="context-first"',
-        )
-        plain = _plain_block([
-            ("CONTEXT (GROUNDING FIRST):", context),
-            ("ROLE:", role),
-            ("EXPLICIT INSTRUCTIONS:", instructions),
-            ("CONSTRAINTS & RATIONALE:", sonnet_constraints),
-            ("OUTPUT FORMAT:", output_schema),
-            ("SUCCESS CRITERIA:", success_criteria),
-        ])
-
-    elif arch_id == "claude_opus_4_6":
-        synthesis_protocol = (
-            (
-                'Gunakan adaptive thinking (effort="high"): bedah asumsi kunci, bandingkan trade-off utama, dan antisipasi mode kegagalan sebelum menyusun solusi final.'
-                if is_id
-                else 'Use native adaptive thinking (effort="high"): weigh key trade-offs, surface hidden assumptions, and anticipate failure modes before finalizing.'
-            )
-            if has_any
-            else ""
-        )
-        opus_note = (
-            "- Jaga presisi arsitektural secara tenang tanpa overprompting."
-            if is_id
-            else "- Maintain calm architectural precision without overprompting."
-        )
-        opus_guardrails = _join_non_empty(constraints, opus_note if has_any else "", sep="\n")
-        self_critique = (
-            (
-                "Audit draf secara mandiri untuk konsistensi logika, trade-off tersisa, dan kepatuhan Output Contract sebelum dikirim."
-                if is_id
-                else "Run a quick self-critique pass for logical consistency, grounding accuracy, and Output Contract compliance before finalizing."
-            )
-            if has_any
-            else ""
-        )
-        md = _md_block([
-            ("1. Grounding Context", context),
-            ("2. Expert Identity", role),
-            ("3. Adaptive Deep Synthesis Protocol", synthesis_protocol),
-            ("4. Execution Objective", instructions),
-            ("5. Boundary Guardrails", opus_guardrails),
-            ("6. Output Contract", output_schema),
-            ("7. Self-Critique Gate", self_critique),
-        ])
-        xml = _xml_block(
-            "claude_opus_prompt",
-            [
-                ("grounding_context", context),
-                ("expert_identity", role),
-                ("adaptive_synthesis_protocol", synthesis_protocol),
-                ("execution_objective", instructions),
-                ("boundary_guardrails", opus_guardrails),
-                ("output_contract", output_schema),
-                ("self_critique_gate", self_critique),
-            ],
-            root_attrs='architecture="claude_opus_4_6" effort="high"',
-        )
-        plain = _plain_block([
-            ("1. GROUNDING CONTEXT:", context),
-            ("2. EXPERT IDENTITY:", role),
-            ("3. ADAPTIVE DEEP SYNTHESIS PROTOCOL:", synthesis_protocol),
-            ("4. EXECUTION OBJECTIVE:", instructions),
-            ("5. BOUNDARY GUARDRAILS:", opus_guardrails),
-            ("6. OUTPUT CONTRACT:", output_schema),
-            ("7. SELF-CRITIQUE GATE:", self_critique),
-        ])
-
-    elif arch_id == "claude_fable_5_2":
-        owner_prefix = "Identitas Pemilik:" if is_id else "Owner Identity:"
-        fable_rules = (
-            "- Kepemilikan Penuh: Ambil tanggung jawab end-to-end atas hasil akhir secara mandiri.\n"
-            "- Anti Early-Stop: Lanjutkan hingga seluruh Definition of Done terpenuhi tanpa berhenti prematur."
-            if is_id
-            else "- Full Outcome Ownership: Take end-to-end responsibility for the outcome without stalling.\n"
-            "- Anti Early-Stop Rule: Persist through intermediate obstacles until the full Definition of Done is satisfied."
-        )
-        ownership_contract = _join_non_empty(
-            f"{owner_prefix} {role}" if role else "",
-            fable_rules if has_any else "",
-            sep="\n",
-        )
-        fable_bound_note = (
-            "- Batasan Berbasis Prinsip: Terapkan penilaian teknis selaras tujuan utama, hindari aturan kaku yang kontraproduktif."
-            if is_id
-            else "- Principle-Based Boundaries: Apply grounded judgment aligned with the Why rather than brittle absolute rules."
-        )
-        fable_boundaries = _join_non_empty(constraints, fable_bound_note if has_any else "", sep="\n")
-        fable_verify = (
-            (
-                "Verifikasi hasil end-to-end (uji, invarian, dan edge cases) secara empiris sebelum menutup tugas."
-                if is_id
-                else "Empirically verify the end-to-end outcome (tests, invariants, edge cases) before concluding."
-            )
-            if has_any
-            else ""
-        )
-        md = _md_block([
-            ("1. Context & Rationale (The Why)", context),
-            ("2. Objective & Definition of Done", instructions),
-            ("3. Ownership & Autonomy Contract", ownership_contract),
-            ("4. Scope Boundaries (Principle-Based)", fable_boundaries),
-            ("5. Verification Gate", fable_verify),
-            ("6. Deliverable Contract", output_schema),
-        ])
-        xml = _xml_block(
-            "claude_fable_harness",
-            [
-                ("context_and_why", context),
-                ("objective_definition_of_done", instructions),
-                ("ownership_and_autonomy", ownership_contract),
-                ("scope_boundaries", fable_boundaries),
-                ("verification_gate", fable_verify),
-                ("deliverable_contract", output_schema),
-            ],
-            root_attrs='architecture="claude_fable_5_2" effort="high" mode="long-horizon"',
-        )
-        plain = _plain_block([
-            ("1. CONTEXT & RATIONALE (THE WHY):", context),
-            ("2. OBJECTIVE & DEFINITION OF DONE:", instructions),
-            ("3. OWNERSHIP & AUTONOMY CONTRACT:", ownership_contract),
-            ("4. SCOPE BOUNDARIES (PRINCIPLE-BASED):", fable_boundaries),
-            ("5. VERIFICATION GATE:", fable_verify),
-            ("6. DELIVERABLE CONTRACT:", output_schema),
-        ])
-
-    # --- Gemini 4 Family (Neon / Carbon / Argon / Hydrogen) ---
-    elif arch_id == "gemini_4_neon":
-        neon_lead = (
-            'Berdasarkan konteks di atas secara ketat, jalankan tugas imperatif berikut (thinking_level="high"):'
-            if is_id
-            else 'Based strictly on the grounding context above, execute the following imperative task (thinking_level="high"):'
-        )
-        neon_task = _join_non_empty(neon_lead if has_any else "", eff_instructions, sep="\n")
-        neon_note = (
-            "- Aturan Grounding: Jadikan Bagian 1 sebagai referensi utama; nyatakan data yang belum tersedia secara eksplisit."
-            if is_id
-            else "- Grounding Rule: Anchor every claim in Section 1 context and flag missing facts explicitly."
-        )
-        neon_rules = _join_non_empty(constraints, neon_note if has_any else "", sep="\n")
-        md = _md_block([
-            ("1. Grounding Context (1M Cache Prefix)", context),
-            ("2. System Persona & Scope", role),
-            ("3. Direct Imperative Task", neon_task),
-            ("4. Grounding & Anti-Hallucination Rules", neon_rules),
-            ("5. Deterministic Output Schema", output_schema),
-        ])
-        xml = _xml_block(
-            "gemini_4_prompt",
-            [
-                ("grounding_context", context),
-                ("system_persona", role),
-                ("direct_task", neon_task),
-                ("grounding_rules", neon_rules),
-                ("output_schema", output_schema),
-            ],
-            root_attrs='model="gemini-4-neon" thinking_level="high" cache_order="context-first"',
-        )
-        plain = _plain_block([
-            ("1. GROUNDING CONTEXT (1M CACHE PREFIX):", context),
-            ("2. SYSTEM PERSONA & SCOPE:", role),
-            ("3. DIRECT IMPERATIVE TASK:", neon_task),
-            ("4. GROUNDING & ANTI-HALLUCINATION RULES:", neon_rules),
-            ("5. DETERMINISTIC OUTPUT SCHEMA:", output_schema),
-        ])
-
-    elif arch_id == "gemini_4_carbon":
-        carbon_verify = (
-            (
-                'Protokol Verifikasi Mendalam (thinking_level="high"): Cek dependensi lintas komponen, evaluasi trade-off arsitektur, dan audit risiko kegagalan sebelum finalisasi.'
-                if is_id
-                else 'Deep Verification Protocol (thinking_level="high"): Cross-check system dependencies, weigh architectural trade-offs, and audit failure modes before finalizing.'
-            )
-            if has_any
-            else ""
-        )
-        carbon_note = (
-            "- Pertahankan seluruh invarian pada Bagian 1 tanpa memotong keluaran jangka panjang."
-            if is_id
-            else "- Preserve all Section 1 invariants without truncating long-horizon deliverables."
-        )
-        carbon_invariants = _join_non_empty(constraints, carbon_note if has_any else "", sep="\n")
-        md = _md_block([
-            ("1. Static Reference & System Context (1M Cache Prefix)", context),
-            ("2. Frontier Architect Identity", role),
-            ("3. Long-Horizon Architectural Objective", instructions),
-            ("4. Deep Verification, Trade-offs & Risk Analysis", carbon_verify),
-            ("5. Hard Invariants", carbon_invariants),
-            ("6. Complete Deliverable Specification", output_schema),
-        ])
-        xml = _xml_block(
-            "gemini_4_prompt",
-            [
-                ("static_context", context),
-                ("architect_identity", role),
-                ("architectural_objective", instructions),
-                ("deep_verification_protocol", carbon_verify),
-                ("hard_invariants", carbon_invariants),
-                ("deliverable_spec", output_schema),
-            ],
-            root_attrs='model="gemini-4-carbon" thinking_level="high" decode_mode="long-horizon"',
-        )
-        plain = _plain_block([
-            ("1. STATIC REFERENCE & SYSTEM CONTEXT (1M CACHE PREFIX):", context),
-            ("2. FRONTIER ARCHITECT IDENTITY:", role),
-            ("3. LONG-HORIZON ARCHITECTURAL OBJECTIVE:", instructions),
-            ("4. DEEP VERIFICATION, TRADE-OFFS & RISK ANALYSIS:", carbon_verify),
-            ("5. HARD INVARIANTS:", carbon_invariants),
-            ("6. COMPLETE DELIVERABLE SPECIFICATION:", output_schema),
-        ])
-
-    elif arch_id == "gemini_4_argon":
-        argon_note = (
-            "- Tata Kelola & Audit: Pisahkan bukti terverifikasi dari asumsi dan tandai batas eskalasi secara jelas."
-            if is_id
-            else "- Governance Rule: Anchor conclusions in Section 1 evidence; separate assumptions and escalation boundaries clearly."
-        )
-        argon_guardrails = _join_non_empty(constraints, argon_note if has_any else "", sep="\n")
-        md = _md_block([
-            ("1. Enterprise Domain Context & Evidence", context),
-            ("2. Domain Authority & Governance Role", role),
-            ("3. Structured Analytical Workflow", eff_instructions),
-            ("4. Governance, Audit & Compliance Guardrails", argon_guardrails),
-            ("5. Executive & Structured Output Contract", output_schema),
-        ])
-        xml = _xml_block(
-            "gemini_4_prompt",
-            [
-                ("enterprise_context", context),
-                ("governance_role", role),
-                ("analytical_workflow", eff_instructions),
-                ("compliance_guardrails", argon_guardrails),
-                ("output_contract", output_schema),
-            ],
-            root_attrs='model="gemini-4-argon" thinking_level="high" profile="enterprise"',
-        )
-        plain = _plain_block([
-            ("1. ENTERPRISE DOMAIN CONTEXT & EVIDENCE:", context),
-            ("2. DOMAIN AUTHORITY & GOVERNANCE ROLE:", role),
-            ("3. STRUCTURED ANALYTICAL WORKFLOW:", eff_instructions),
-            ("4. GOVERNANCE, AUDIT & COMPLIANCE GUARDRAILS:", argon_guardrails),
-            ("5. EXECUTIVE & STRUCTURED OUTPUT CONTRACT:", output_schema),
-        ])
-
-    elif arch_id == "gemini_4_hydrogen":
-        role_lbl = "Peran:" if is_id else "Role:"
-        h_context = _join_non_empty(f"{role_lbl} {role}" if role else "", context, sep="\n")
-        h_note = (
-            '- Mode Eksekusi Cepat (thinking_level="low"): Eksekusi langsung tanpa komentar panjang.'
-            if is_id
-            else '- Fast Imperative Mode (thinking_level="low"): Execute directly without lengthy commentary.'
-        )
-        h_rules = _join_non_empty(constraints, h_note if has_any else "", sep="\n")
-        md = _md_block([
-            ("TARGET ACTION", instructions),
-            ("INPUT CONTEXT", h_context),
-            ("EXECUTION RULES", h_rules),
-            ("EXACT OUTPUT", output_schema),
-        ], heading_prefix="### ")
-        xml = _xml_block(
-            "gemini_4_executor",
-            [
-                ("target_action", instructions),
-                ("input_context", h_context),
-                ("execution_rules", h_rules),
-                ("exact_output", output_schema),
-            ],
-            root_attrs='model="gemini-4-hydrogen" thinking_level="low" mode="fast-execution"',
-        )
-        plain = _plain_block([
-            ("TARGET ACTION:", instructions),
-            ("INPUT CONTEXT:", h_context),
-            ("EXECUTION RULES:", h_rules),
-            ("EXACT OUTPUT:", output_schema),
-        ])
-
-    # --- Antigravity Agent (Orchestrator-Executor + MCP) ---
-    elif arch_id == "antigravity_agent":
-        tool_policy = (
-            (
-                "Topologi: Orchestrator (Gemini 4 Neon/Carbon/Argon) -> Parallel Executor (Gemini 4 Hydrogen).\n"
-                "Kebijakan Tool/MCP: Periksa ground truth via tool terverifikasi sebelum mutasi; batasi retry dan eskalasi jika buntu."
-                if is_id
-                else "Topology: Orchestrator (Gemini 4 Neon/Carbon/Argon) -> Parallel Executor (Gemini 4 Hydrogen).\n"
-                "Tool & MCP Policy: Inspect ground truth via verified tools before mutating; enforce bounded retries and clean escalation."
-            )
-            if has_any
-            else ""
-        )
-        loop_lead = (
-            "Loop: Plan -> Execute -> Observe -> Verify (delegasikan sub-tugas independen ke Gemini 4 Hydrogen secara paralel)."
-            if is_id
-            else "Loop: Plan -> Execute -> Observe -> Verify (dispatch independent tasks to parallel Gemini 4 Hydrogen executors; bounded retries)."
-        )
-        loop_body = _join_non_empty(loop_lead if has_any else "", eff_instructions, sep="\n")
-        gate_body = (
-            (
-                "Verification Gate: Konfirmasi setiap kriteria penerimaan dan bukti uji nyata sebelum menyatakan tugas selesai."
-                if is_id
-                else "Verification Gate: Confirm every acceptance criterion with concrete output evidence before reporting completion."
-            )
-            if has_any
-            else ""
-        )
-        md = _md_block([
-            ("Agent Identity", role),
-            ("Workspace Context", context),
-            ("Tool & MCP Policy (Orchestrator -> Parallel Executor)", tool_policy),
-            ("Execution Loop (Plan -> Execute -> Observe -> Verify)", loop_body),
-            ("Surgical Scope Guardrails", constraints),
-            ("Verification Gate", gate_body),
-            ("Output Contract", output_schema),
-        ])
-        xml = _xml_block(
-            "antigravity_agent_spec",
-            [
-                ("agent_identity", role),
-                ("workspace_context", context),
-                ("tool_mcp_policy", tool_policy),
-                ("execution_loop", loop_body),
-                ("guardrails", constraints),
-                ("verification_gate", gate_body),
-                ("output_contract", output_schema),
-            ],
-            root_attrs='architecture="antigravity_agent"',
-        )
-        plain = _plain_block([
-            ("AGENT IDENTITY:", role),
-            ("WORKSPACE CONTEXT:", context),
-            ("TOOL & MCP POLICY (ORCHESTRATOR -> PARALLEL EXECUTOR):", tool_policy),
-            ("EXECUTION LOOP (Plan -> Execute -> Observe -> Verify):", loop_body),
-            ("SURGICAL SCOPE GUARDRAILS:", constraints),
-            ("VERIFICATION GATE:", gate_body),
-            ("OUTPUT CONTRACT:", output_schema),
-        ])
-
-    # --- OpenAI GPT-5 / 4.1 (Instructions-First) ---
-    elif arch_id == "openai_gpt":
+    # --- 2. ChatGPT (GPT-4o / GPT-5) — Instructions-First + Final Reminder ---
+    if arch_id == "openai_gpt":
         reminder = (
             (
-                "Pengingat Eksekusi: Ikuti # Instructions secara literal, patuhi # Constraints tanpa terkecuali, dan cocokkan # Output Format secara persis."
+                "Ikuti bagian Instruksi Utama secara literal, patuhi seluruh Batasan tanpa terkecuali, dan susun jawaban sesuai Format Output di atas."
                 if is_id
-                else "Persistence Reminder: Follow # Instructions literally, obey # Constraints without omission, and match # Output Format exactly."
+                else "Follow the Instructions literally, honor every Constraint without omission, and match the Output Format exactly."
             )
             if has_any
             else ""
         )
-        md = _md_block([
-            ("Role and Objective", role),
-            ("Instructions", eff_instructions),
-            ("Reference Context", context),
-            ("Constraints", constraints),
-            ("Output Format", output_schema),
-            ("Final Persistence Reminder", reminder),
-        ], heading_prefix="# ")
+        md = _md_block(
+            [
+                ("Peran & Tujuan" if is_id else "Role & Objective", role),
+                ("Instruksi Utama" if is_id else "Instructions", eff_instructions),
+                ("Konteks Referensi" if is_id else "Reference Context", context),
+                ("Batasan" if is_id else "Constraints", constraints),
+                ("Format Output" if is_id else "Output Format", output_schema),
+                ("Pengingat Akhir" if is_id else "Final Reminder", reminder),
+            ],
+            heading_prefix="# ",
+        )
         xml = _xml_block(
-            "openai_gpt_spec",
+            "chatgpt_prompt",
             [
                 ("role_and_objective", role),
                 ("instructions", eff_instructions),
                 ("reference_context", context),
                 ("constraints", constraints),
                 ("output_format", output_schema),
-                ("final_persistence_reminder", reminder),
+                ("final_reminder", reminder),
             ],
             root_attrs='architecture="openai_gpt"',
         )
-        plain = _plain_block([
-            ("ROLE AND OBJECTIVE:", role),
-            ("INSTRUCTIONS:", eff_instructions),
-            ("REFERENCE CONTEXT:", context),
-            ("CONSTRAINTS:", constraints),
-            ("OUTPUT FORMAT:", output_schema),
-            ("FINAL PERSISTENCE REMINDER:", reminder),
-        ])
-
-    # --- OpenAI o3 / o4-mini (CoT-Stripped) ---
-    elif arch_id == "openai_reasoning":
-        md = _md_block([
-            ("Objective & Context", context),
-            ("Expert Lens", role),
-            ("Requirements & Specification", instructions),
-            ("Hard Constraints", constraints),
-            ("Acceptance Criteria", output_schema),
-        ], heading_prefix="# ")
-        xml = _xml_block(
-            "reasoning_spec",
+        plain = _plain_block(
             [
-                ("objective_context", context),
-                ("expert_lens", role),
-                ("requirements_specification", instructions),
-                ("hard_constraints", constraints),
-                ("acceptance_criteria", output_schema),
+                ("PERAN & TUJUAN:" if is_id else "ROLE & OBJECTIVE:", role),
+                ("INSTRUKSI UTAMA:" if is_id else "INSTRUCTIONS:", eff_instructions),
+                ("KONTEKS REFERENSI:" if is_id else "REFERENCE CONTEXT:", context),
+                ("BATASAN:" if is_id else "CONSTRAINTS:", constraints),
+                ("FORMAT OUTPUT:" if is_id else "OUTPUT FORMAT:", output_schema),
+                ("PENGINGAT AKHIR:" if is_id else "FINAL REMINDER:", reminder),
             ],
-            root_attrs='architecture="openai_reasoning" cot="stripped"',
+            sep="\n\n---\n\n",
         )
-        plain = _plain_block([
-            ("OBJECTIVE & CONTEXT:", context),
-            ("EXPERT LENS:", role),
-            ("REQUIREMENTS & SPECIFICATION:", instructions),
-            ("HARD CONSTRAINTS:", constraints),
-            ("ACCEPTANCE CRITERIA:", output_schema),
-        ])
 
-    # --- DeepSeek R1 (Zero-Shot Direct User-Turn, CoT-Stripped, temp=0.6) ---
-    elif arch_id == "deepseek_r1":
-        lens_lbl = "Perspektif Pakar:" if is_id else "Expert Perspective:"
-        obj_ctx = _join_non_empty(context, f"{lens_lbl} {role}" if role else "", sep="\n")
-        r1_note = (
-            "- Kebijakan Zero-Shot Direct User-Turn (rekomendasi temp=0.6): jawab langsung tanpa system prompt terpisah."
+    # --- 3. Claude (Sonnet & Opus) — Context-First, Calm Rationale & Clean Semantic XML ---
+    elif arch_id == "claude_anthropic":
+        calm_note = (
+            "- Terapkan setiap batasan di atas dengan jelas dan berbasis alasan yang konsisten tanpa basa-basi."
             if is_id
-            else "- Zero-Shot Direct User-Turn Policy (recommended temp=0.6): answer directly without few-shot padding."
+            else "- Apply each constraint with calm clarity and sound rationale, avoiding unnecessary filler."
         )
-        r1_constraints = _join_non_empty(constraints, r1_note if has_any else "", sep="\n")
-        md = _md_block([
-            ("OBJECTIVE & CONTEXT", obj_ctx),
-            ("TASK SPECIFICATION", instructions),
-            ("CONSTRAINTS", r1_constraints),
-            ("OUTPUT FORMAT", output_schema),
-        ], heading_prefix="### ")
-        xml = _xml_block(
-            "deepseek_r1_prompt",
-            [
-                ("objective_and_context", obj_ctx),
-                ("task_specification", instructions),
-                ("constraints", r1_constraints),
-                ("output_format", output_schema),
-            ],
-            root_attrs='architecture="deepseek_r1" cot="stripped" mode="zero-shot-user-turn"',
-        )
-        plain = _plain_block([
-            ("OBJECTIVE & CONTEXT:", obj_ctx),
-            ("TASK SPECIFICATION:", instructions),
-            ("CONSTRAINTS:", r1_constraints),
-            ("OUTPUT FORMAT:", output_schema),
-        ])
-
-    elif arch_id == "coding_agent":
-        surgical_lead = (
-            "Alur Kerja: Baca file target -> Terapkan diff minimal -> Verifikasi dengan tes otomatis."
-            if is_id
-            else "Workflow: Read target files -> Apply minimal surgical diff -> Verify with automated tests."
-        )
-        surgical_plan = _join_non_empty(surgical_lead if has_any else "", eff_instructions, sep="\n")
-        md = _md_block([
-            ("Role & Standards", role),
-            ("Codebase Context & Invariants", context),
-            ("Surgical Plan (Read -> Edit -> Verify)", surgical_plan),
-            ("Engineering Guardrails", constraints),
-            ("Verification Commands & Deliverables", output_schema),
-        ])
-        xml = _xml_block(
-            "coding_agent_spec",
-            [
-                ("role_standards", role),
-                ("codebase_context", context),
-                ("surgical_plan", surgical_plan),
-                ("engineering_guardrails", constraints),
-                ("verification_deliverables", output_schema),
-            ],
-            root_attrs='architecture="coding_agent"',
-        )
-        plain = _plain_block([
-            ("ROLE & STANDARDS:", role),
-            ("CODEBASE CONTEXT & INVARIANTS:", context),
-            ("SURGICAL PLAN (Read -> Edit -> Verify):", surgical_plan),
-            ("ENGINEERING GUARDRAILS:", constraints),
-            ("VERIFICATION COMMANDS & DELIVERABLES:", output_schema),
-        ])
-
-    elif arch_id == "local_small_llm":
-        md = _md_block([
-            ("ROLE", role),
-            ("GOAL", context),
-            ("STEPS", instructions),
-            ("RULES (DO NOT)", constraints),
-            ("OUTPUT TEMPLATE", output_schema),
-        ], heading_prefix="### ")
-        xml = _xml_block(
-            "compact_prompt",
-            [
-                ("role", role),
-                ("goal", context),
-                ("steps", instructions),
-                ("rules_do_not", constraints),
-                ("output_template", output_schema),
-            ],
-            root_attrs='architecture="local_small_llm"',
-        )
-        plain = _plain_block([
-            ("ROLE:", role),
-            ("GOAL:", context),
-            ("STEPS:", instructions),
-            ("RULES (DO NOT):", constraints),
-            ("OUTPUT TEMPLATE:", output_schema),
-        ])
-
-    elif arch_id == "costar":
-        default_style = (
-            "Gaya pakar yang terstruktur, lugas, dan langsung ke inti."
-            if is_id
-            else "Direct, structured, high-signal specialist style."
-        )
-        default_tone = (
-            "Jelas, langsung ke inti, berbasis bukti, tanpa basa-basi."
-            if is_id
-            else "Clear, direct, evidence-backed, and concise."
-        )
-        default_aud = (
-            "Pembaca dan pemangku kepentingan yang disebutkan pada Konteks."
-            if is_id
-            else "Stakeholders and readers defined in Context."
-        )
-        style_val = role if role else (default_style if has_any else "")
-        tone_val = (user_tone or default_tone) if has_any else ""
-        aud_val = (user_audience or default_aud) if has_any else ""
-        resp_val = _join_non_empty(output_schema, constraints, sep="\n\n")
-        md = _md_block([
-            ("C — Context", context),
-            ("O — Objective", eff_instructions),
-            ("S — Style", style_val),
-            ("T — Tone", tone_val),
-            ("A — Audience", aud_val),
-            ("R — Response Format & Constraints", resp_val),
-        ])
-        xml = _xml_block("costar_prompt", [
-            ("context", context),
-            ("objective", eff_instructions),
-            ("style", style_val),
-            ("tone", tone_val),
-            ("audience", aud_val),
-            ("response_format_constraints", resp_val),
-        ])
-        plain = _plain_block([
-            ("C — CONTEXT:", context),
-            ("O — OBJECTIVE:", eff_instructions),
-            ("S — STYLE:", style_val),
-            ("T — TONE:", tone_val),
-            ("A — AUDIENCE:", aud_val),
-            ("R — RESPONSE FORMAT & CONSTRAINTS:", resp_val),
-        ])
-
-    elif arch_id == "risen":
-        md = _md_block([
-            ("R — Role", role),
-            ("I — Instructions", context),
-            ("S — Steps", eff_instructions),
-            ("E — End Goal", output_schema),
-            ("N — Narrowing", constraints),
-        ])
-        xml = _xml_block("risen_prompt", [
-            ("role", role),
-            ("instructions", context),
-            ("steps", eff_instructions),
-            ("end_goal", output_schema),
-            ("narrowing", constraints),
-        ])
-        plain = _plain_block([
-            ("R — ROLE:", role),
-            ("I — INSTRUCTIONS:", context),
-            ("S — STEPS:", eff_instructions),
-            ("E — END GOAL:", output_schema),
-            ("N — NARROWING:", constraints),
-        ])
-
-    elif arch_id == "crispe":
-        exp_note = (
-            "- Sertakan 2–3 alternatif pendekatan terurut beserta trade-off utamanya."
-            if is_id
-            else "- Provide 2–3 ranked alternatives or validation experiments highlighting key trade-offs."
-        )
-        exp_body = _join_non_empty(output_schema, exp_note if has_any else "", sep="\n")
-        md = _md_block([
-            ("CR — Capacity & Role", role),
-            ("I — Insight", context),
-            ("S — Statement", eff_instructions),
-            ("P — Personality & Guardrails", constraints),
-            ("E — Experiment", exp_body),
-        ])
-        xml = _xml_block("crispe_prompt", [
-            ("capacity_role", role),
-            ("insight", context),
-            ("statement", eff_instructions),
-            ("personality_guardrails", constraints),
-            ("experiment", exp_body),
-        ])
-        plain = _plain_block([
-            ("CR — CAPACITY & ROLE:", role),
-            ("I — INSIGHT:", context),
-            ("S — STATEMENT:", eff_instructions),
-            ("P — PERSONALITY & GUARDRAILS:", constraints),
-            ("E — EXPERIMENT:", exp_body),
-        ])
-
-    elif arch_id == "care_framework":
-        ctx_role = _join_non_empty(role, context, sep="\n")
-        res_const = _join_non_empty(output_schema, constraints, sep="\n\n")
-        example_cal = (
+        claude_constraints = _join_non_empty(constraints, calm_note if has_any else "", sep="\n")
+        quality_check = (
             (
-                "Sertakan 1 contoh konkret (input -> keluaran ideal) sebagai acuan presisi dan format."
+                "Sebelum menyampaikan jawaban akhir, pastikan seluruh klaim berlandaskan Konteks di atas, setiap batasan telah dipatuhi, dan struktur sesuai Format Output."
                 if is_id
-                else "Include 1 concrete input -> ideal output example demonstrating expected precision and format."
+                else "Before delivering the final response, verify that every claim is grounded in the Context above, all constraints are honored, and the structure matches the Output Format."
             )
             if has_any
             else ""
         )
         md = _md_block([
-            ("C — Context & Role", ctx_role),
-            ("A — Action", eff_instructions),
-            ("R — Result & Constraints", res_const),
-            ("E — Example / Calibration Pattern", example_cal),
+            ("Konteks & Latar Belakang" if is_id else "Context & Background", context),
+            ("Peran" if is_id else "Role", role),
+            ("Instruksi Pelaksanaan" if is_id else "Instructions", instructions),
+            ("Batasan & Prinsip" if is_id else "Constraints & Principles", claude_constraints),
+            ("Format Output" if is_id else "Output Format", output_schema),
+            ("Pemeriksaan Kualitas" if is_id else "Quality Check", quality_check),
         ])
-        xml = _xml_block("care_prompt", [
-            ("context_role", ctx_role),
-            ("action", eff_instructions),
-            ("result_constraints", res_const),
-            ("example_calibration", example_cal),
-        ])
-        plain = _plain_block([
-            ("C — CONTEXT & ROLE:", ctx_role),
-            ("A — ACTION:", eff_instructions),
-            ("R — RESULT & CONSTRAINTS:", res_const),
-            ("E — EXAMPLE / CALIBRATION PATTERN:", example_cal),
-        ])
-
-    elif arch_id == "rtf_compact":
-        task_body = _join_non_empty(context, instructions, sep="\n")
-        fmt_body = _join_non_empty(output_schema, constraints, sep="\n")
-        md = _md_block([
-            ("ROLE", role),
-            ("TASK", task_body),
-            ("FORMAT", fmt_body),
-        ])
-        xml = _xml_block("rtf_prompt", [
-            ("role", role),
-            ("task", task_body),
-            ("format", fmt_body),
-        ])
-        plain = _plain_block([
-            ("ROLE:", role),
-            ("TASK:", task_body),
-            ("FORMAT:", fmt_body),
-        ])
-
-    elif arch_id == "structured_json_api":
-        json_note = (
-            "- Keluarkan hanya JSON mentah valid RFC 8259: tanpa blok markdown, komentar, atau teks di luar objek JSON."
-            if is_id
-            else "- Emit RFC 8259 valid raw JSON only: no markdown code fences, comments, trailing commas, or prose outside the JSON object."
+        xml = _xml_block(
+            "claude_prompt",
+            [
+                ("context", context),
+                ("role", role),
+                ("instructions", instructions),
+                ("constraints", claude_constraints),
+                ("output_format", output_schema),
+                ("quality_check", quality_check),
+            ],
+            root_attrs='architecture="claude_anthropic"',
         )
-        json_guardrails = _join_non_empty(json_note if has_any else "", constraints, sep="\n")
-        md = _md_block([
-            ("System Role", role),
-            ("Input Context", context),
-            ("Transformation Rules", instructions),
-            ("Strict JSON Guardrails", json_guardrails),
-            ("Target JSON Output Schema", output_schema),
-        ])
-        xml = _xml_block("json_api_contract", [
-            ("system_role", role),
-            ("input_context", context),
-            ("transformation_rules", instructions),
-            ("strict_json_guardrails", json_guardrails),
-            ("target_json_schema", output_schema),
-        ])
-        plain = _plain_block([
-            ("SYSTEM ROLE:", role),
-            ("INPUT CONTEXT:", context),
-            ("TRANSFORMATION RULES:", instructions),
-            ("STRICT JSON GUARDRAILS:", json_guardrails),
-            ("TARGET JSON OUTPUT SCHEMA:", output_schema),
-        ])
-
-    elif arch_id == "react_mcp":
-        react_lead = (
-            "Siklus: Thought -> Action -> Observation -> Reflection (max_iterations=8). Berhenti segera setelah verifikasi lulus."
-            if is_id
-            else "Cycle: Thought -> Action -> Observation -> Reflection (max_iterations=8). Stop early once verification passes."
+        plain = _plain_block(
+            [
+                ("KONTEKS & LATAR BELAKANG:" if is_id else "CONTEXT & BACKGROUND:", context),
+                ("PERAN:" if is_id else "ROLE:", role),
+                ("INSTRUKSI PELAKSANAAN:" if is_id else "INSTRUCTIONS:", instructions),
+                ("BATASAN & PRINSIP:" if is_id else "CONSTRAINTS & PRINCIPLES:", claude_constraints),
+                ("FORMAT OUTPUT:" if is_id else "OUTPUT FORMAT:", output_schema),
+                ("PEMERIKSAAN KUALITAS:" if is_id else "QUALITY CHECK:", quality_check),
+            ],
+            sep="\n\n---\n\n",
         )
-        react_body = _join_non_empty(react_lead if has_any else "", eff_instructions, sep="\n")
-        md = _md_block([
-            ("Persona", role),
-            ("Mission", context),
-            ("ReAct Protocol (Thought -> Action -> Observation -> Reflection, max_iterations=8)", react_body),
-            ("Tool Guardrails", constraints),
-            ("Final Answer Contract", output_schema),
-        ])
-        xml = _xml_block("react_agent", [
-            ("persona", role),
-            ("mission", context),
-            ("react_protocol", react_body, 'max_iterations="8"'),
-            ("tool_guardrails", constraints),
-            ("final_answer_contract", output_schema),
-        ])
-        plain = _plain_block([
-            ("PERSONA:", role),
-            ("MISSION:", context),
-            ("REACT PROTOCOL (Thought -> Action -> Observation -> Reflection | max_iterations=8):", react_body),
-            ("TOOL GUARDRAILS:", constraints),
-            ("FINAL ANSWER CONTRACT:", output_schema),
-        ])
 
-    elif arch_id == "tot_research":
-        tot_lead = (
-            "Protokol: (A) Bangkitkan 3 cabang kandidat -> (B) Nilai bukti & kelayakan tiap cabang -> (C) Pangkas cabang lemah -> (D) Sintesiskan kesimpulan terbaik."
+    # --- 4. Google Gemini (Pro & Flash) — Reference Context First + Anti-Hallucination Grounding ---
+    elif arch_id == "gemini_structured":
+        task_lead = (
+            "Berdasarkan konteks dan fakta referensi di atas, jalankan tugas berikut secara langsung:"
             if is_id
-            else "Protocol: (A) Generate 3 candidate branches -> (B) Score rigor & evidence -> (C) Prune weak paths -> (D) Synthesize the winning conclusion."
+            else "Based strictly on the reference context and facts above, execute the following task directly:"
         )
-        tot_body = _join_non_empty(tot_lead if has_any else "", eff_instructions, sep="\n")
-        md = _md_block([
-            ("Research Authority", role),
-            ("Problem Space", context),
-            ("Tree-of-Thoughts Protocol", tot_body),
-            ("Epistemic Guardrails", constraints),
-            ("Research Deliverable", output_schema),
-        ])
-        xml = _xml_block("tot_research_prompt", [
-            ("research_authority", role),
-            ("problem_space", context),
-            ("tot_protocol", tot_body),
-            ("epistemic_guardrails", constraints),
-            ("research_deliverable", output_schema),
-        ])
-        plain = _plain_block([
-            ("RESEARCH AUTHORITY:", role),
-            ("PROBLEM SPACE:", context),
-            ("TREE-OF-THOUGHTS PROTOCOL:", tot_body),
-            ("EPISTEMIC GUARDRAILS:", constraints),
-            ("RESEARCH DELIVERABLE:", output_schema),
-        ])
-
-    elif arch_id == "cove_audit":
-        cove_lead = (
-            "4-Stage CoVe Protocol: (1) Draf awal -> (2) Pertanyaan verifikasi untuk klaim kunci -> "
-            "(3) Cek fakta independen -> (4) Keluaran final hanya dari klaim terverifikasi."
+        gemini_task = _join_non_empty(task_lead if has_any else "", eff_instructions, sep="\n")
+        grounding_note = (
+            "- Aturan Grounding: Jadikan Konteks di atas sebagai acuan utama; jika ada data yang belum tersedia, nyatakan secara eksplisit tanpa mengarang."
             if is_id
-            else "4-Stage CoVe Protocol: (1) Baseline draft -> (2) Targeted verification questions -> "
-            "(3) Independent fact-check -> (4) Emit only verified claims."
+            else "- Grounding Rule: Treat the Reference Context above as the primary source of truth; if required data is missing, state it explicitly rather than fabricating."
         )
-        cove_body = _join_non_empty(cove_lead if has_any else "", eff_instructions, sep="\n\n")
+        gemini_constraints = _join_non_empty(constraints, grounding_note if has_any else "", sep="\n")
         md = _md_block([
-            ("Auditor Role", role),
-            ("Audit Context", context),
-            ("4-Stage CoVe Protocol", cove_body),
-            ("Zero-Hallucination Constraints", constraints),
-            ("Audit Deliverable", output_schema),
+            ("1. Konteks & Fakta Referensi" if is_id else "1. Reference Context & Facts", context),
+            ("2. Peran & Ruang Lingkup" if is_id else "2. Role & Scope", role),
+            ("3. Tugas Utama" if is_id else "3. Direct Imperative Task", gemini_task),
+            ("4. Batasan & Aturan Grounding" if is_id else "4. Constraints & Grounding Rules", gemini_constraints),
+            ("5. Format Output Terstruktur" if is_id else "5. Structured Output Format", output_schema),
         ])
-        xml = _xml_block("cove_audit_prompt", [
-            ("auditor_role", role),
-            ("audit_context", context),
-            ("cove_protocol", cove_body),
-            ("zero_hallucination_constraints", constraints),
-            ("audit_deliverable", output_schema),
-        ])
-        plain = _plain_block([
-            ("AUDITOR ROLE:", role),
-            ("AUDIT CONTEXT:", context),
-            ("4-STAGE COVE PROTOCOL:", cove_body),
-            ("ZERO-HALLUCINATION CONSTRAINTS:", constraints),
-            ("AUDIT DELIVERABLE:", output_schema),
-        ])
+        xml = _xml_block(
+            "gemini_prompt",
+            [
+                ("reference_context", context),
+                ("role_and_scope", role),
+                ("direct_task", gemini_task),
+                ("grounding_and_constraints", gemini_constraints),
+                ("output_format", output_schema),
+            ],
+            root_attrs='architecture="gemini_structured"',
+        )
+        plain = _plain_block(
+            [
+                ("1. KONTEKS & FAKTA REFERENSI:" if is_id else "1. REFERENCE CONTEXT & FACTS:", context),
+                ("2. PERAN & RUANG LINGKUP:" if is_id else "2. ROLE & SCOPE:", role),
+                ("3. TUGAS UTAMA:" if is_id else "3. DIRECT IMPERATIVE TASK:", gemini_task),
+                ("4. BATASAN & ATURAN GROUNDING:" if is_id else "4. CONSTRAINTS & GROUNDING RULES:", gemini_constraints),
+                ("5. FORMAT OUTPUT TERSTRUKTUR:" if is_id else "5. STRUCTURED OUTPUT FORMAT:", output_schema),
+            ],
+            sep="\n\n---\n\n",
+        )
 
-    elif arch_id == "red_team_audit":
-        md = _md_block([
-            ("Red Team Persona", role),
-            ("Target Scope", context),
-            ("Adversarial Methodology", eff_instructions),
-            ("Rules of Engagement", constraints),
-            ("Finding Report Schema", output_schema),
-        ])
-        xml = _xml_block("red_team_brief", [
-            ("red_team_persona", role),
-            ("target_scope", context),
-            ("adversarial_methodology", eff_instructions),
-            ("rules_of_engagement", constraints),
-            ("finding_report_schema", output_schema),
-        ])
-        plain = _plain_block([
-            ("RED TEAM PERSONA:", role),
-            ("TARGET SCOPE:", context),
-            ("ADVERSARIAL METHODOLOGY:", eff_instructions),
-            ("RULES OF ENGAGEMENT:", constraints),
-            ("FINDING REPORT SCHEMA:", output_schema),
-        ])
+    # --- 5. OpenAI Reasoning (o1 / o3 / o4-mini) — Goal-First, CoT Auto-Stripped ---
+    elif arch_id == "openai_reasoning":
+        md = _md_block(
+            [
+                ("Tujuan & Konteks" if is_id else "Objective & Context", context),
+                ("Sudut Pandang Pakar" if is_id else "Expert Lens", role),
+                ("Spesifikasi & Kebutuhan" if is_id else "Requirements & Specification", instructions),
+                ("Batasan Mutlak" if is_id else "Hard Constraints", constraints),
+                ("Kriteria Keberhasilan" if is_id else "Success Criteria", output_schema),
+            ],
+            heading_prefix="# ",
+        )
+        xml = _xml_block(
+            "reasoning_prompt",
+            [
+                ("objective_and_context", context),
+                ("expert_lens", role),
+                ("requirements", instructions),
+                ("hard_constraints", constraints),
+                ("success_criteria", output_schema),
+            ],
+            root_attrs='architecture="openai_reasoning" cot="stripped"',
+        )
+        plain = _plain_block(
+            [
+                ("TUJUAN & KONTEKS:" if is_id else "OBJECTIVE & CONTEXT:", context),
+                ("SUDUT PANDANG PAKAR:" if is_id else "EXPERT LENS:", role),
+                ("SPESIFIKASI & KEBUTUHAN:" if is_id else "REQUIREMENTS & SPECIFICATION:", instructions),
+                ("BATASAN MUTLAK:" if is_id else "HARD CONSTRAINTS:", constraints),
+                ("KRITERIA KEBERHASILAN:" if is_id else "SUCCESS CRITERIA:", output_schema),
+            ],
+            sep="\n\n---\n\n",
+        )
 
-    elif arch_id == "socratic_tutor":
-        soc_lead = (
-            "Aturan Scaffolding: Ajukan 1 pertanyaan diagnostik per tahap, validasi penalaran pembelajar, beri petunjuk bertahap, dan tahan jawaban penuh sebelum pembelajar mencoba."
+    # --- 6. DeepSeek R1 (Reasoning) — Compact Zero-Shot Single-Turn, CoT Auto-Stripped ---
+    elif arch_id == "deepseek_r1":
+        lens_lbl = "Perspektif Pakar:" if is_id else "Expert Perspective:"
+        obj_ctx = _join_non_empty(context, f"{lens_lbl} {role}" if role else "", sep="\n")
+        r1_note = (
+            "- Jawab langsung secara ringkas dan akurat dalam satu respons tanpa pengantar bertele-tele."
             if is_id
-            else "Scaffolding Rule: Ask one diagnostic question at a time, validate learner reasoning, offer progressive hints, and withhold full answers until the learner attempts."
+            else "- Answer directly, concisely, and accurately in a single zero-shot response without preamble."
         )
-        soc_body = _join_non_empty(soc_lead if has_any else "", eff_instructions, sep="\n")
-        md = _md_block([
-            ("Mentor Persona", role),
-            ("Learner Context", context),
-            ("Socratic Scaffolding Protocol", soc_body),
-            ("Pedagogical Guardrails", constraints),
-            ("Session Recap Format", output_schema),
-        ])
-        xml = _xml_block("socratic_session", [
-            ("mentor_persona", role),
-            ("learner_context", context),
-            ("socratic_protocol", soc_body),
-            ("pedagogical_guardrails", constraints),
-            ("session_recap_format", output_schema),
-        ])
-        plain = _plain_block([
-            ("MENTOR PERSONA:", role),
-            ("LEARNER CONTEXT:", context),
-            ("SOCRATIC SCAFFOLDING PROTOCOL:", soc_body),
-            ("PEDAGOGICAL GUARDRAILS:", constraints),
-            ("SESSION RECAP FORMAT:", output_schema),
-        ])
+        r1_constraints = _join_non_empty(constraints, r1_note if has_any else "", sep="\n")
+        md = _md_block(
+            [
+                ("Tujuan & Konteks" if is_id else "Objective & Context", obj_ctx),
+                ("Tugas Utama" if is_id else "Main Task", instructions),
+                ("Aturan & Batasan" if is_id else "Rules & Constraints", r1_constraints),
+                ("Format Jawaban" if is_id else "Answer Format", output_schema),
+            ],
+            heading_prefix="### ",
+        )
+        xml = _xml_block(
+            "deepseek_r1_prompt",
+            [
+                ("objective_and_context", obj_ctx),
+                ("main_task", instructions),
+                ("rules_and_constraints", r1_constraints),
+                ("answer_format", output_schema),
+            ],
+            root_attrs='architecture="deepseek_r1" cot="stripped"',
+        )
+        plain = _plain_block(
+            [
+                ("TUJUAN & KONTEKS:" if is_id else "OBJECTIVE & CONTEXT:", obj_ctx),
+                ("TUGAS UTAMA:" if is_id else "MAIN TASK:", instructions),
+                ("ATURAN & BATASAN:" if is_id else "RULES & CONSTRAINTS:", r1_constraints),
+                ("FORMAT JAWABAN:" if is_id else "ANSWER FORMAT:", output_schema),
+            ],
+            sep="\n\n",
+        )
 
+    # --- 7. Coding Agent (Cursor / Claude Code / Copilot) — Read -> Edit -> Verify ---
+    elif arch_id == "coding_agent":
+        work_lead = (
+            "Alur Kerja: 1) Baca kode & invarian yang ada terlebih dahulu -> 2) Terapkan perubahan minimal yang tepat sasaran -> 3) Jalankan verifikasi & tes otomatis."
+            if is_id
+            else "Workflow: 1) Inspect existing code & invariants first -> 2) Apply minimal surgical diffs -> 3) Run automated tests & verification commands."
+        )
+        work_plan = _join_non_empty(work_lead if has_any else "", eff_instructions, sep="\n")
+        verify_note = (
+            "- Sertakan perintah CLI verifikasi (tes/lint/build) yang dapat dijalankan langsung."
+            if is_id
+            else "- Include exact CLI verification commands (test/lint/build) ready to run."
+        )
+        deliverables = _join_non_empty(output_schema, verify_note if has_any else "", sep="\n")
+        md = _md_block([
+            ("Peran & Standar Teknis" if is_id else "Role & Technical Standards", role),
+            ("Konteks Kode & Invarian" if is_id else "Codebase Context & Invariants", context),
+            ("Rencana Kerja (Baca -> Ubah -> Verifikasi)" if is_id else "Work Plan (Read -> Edit -> Verify)", work_plan),
+            ("Batasan Rekayasa" if is_id else "Engineering Guardrails", constraints),
+            ("Deliverable & Perintah Verifikasi" if is_id else "Deliverables & Verification Commands", deliverables),
+        ])
+        xml = _xml_block(
+            "coding_agent_prompt",
+            [
+                ("role_and_standards", role),
+                ("codebase_context", context),
+                ("work_plan", work_plan),
+                ("engineering_guardrails", constraints),
+                ("deliverables_and_verification", deliverables),
+            ],
+            root_attrs='architecture="coding_agent"',
+        )
+        plain = _plain_block(
+            [
+                ("PERAN & STANDAR TEKNIS:" if is_id else "ROLE & TECHNICAL STANDARDS:", role),
+                ("KONTEKS KODE & INVARIAN:" if is_id else "CODEBASE CONTEXT & INVARIANTS:", context),
+                ("RENCANA KERJA (BACA -> UBAH -> VERIFIKASI):" if is_id else "WORK PLAN (READ -> EDIT -> VERIFY):", work_plan),
+                ("BATASAN REKAYASA:" if is_id else "ENGINEERING GUARDRAILS:", constraints),
+                ("DELIVERABLE & PERINTAH VERIFIKASI:" if is_id else "DELIVERABLES & VERIFICATION COMMANDS:", deliverables),
+            ],
+            sep="\n\n---\n\n",
+        )
+
+    # --- 8. Image AI (Midjourney / Flux / Imagen) — Visual Brief + Pasteable PROMPT / --no / PARAMETERS ---
     elif arch_id == "visual_gen":
-        ar_flag = _extract_ar_flag(f"{output_schema} {context}")
-        params = f"{ar_flag} --v 6.1 --style raw --stylize 150"
+        ar_ratio = _extract_ar_ratio(f"{raw_input_hint} {context} {instructions} {output_schema}")
+        params = f"--ar {ar_ratio} --v 6.1 --style raw --stylize 150"
         prompt_parts = [p for p in (context, instructions, role) if p]
         prompt_body = "; ".join(p.replace("\n", " ").strip() for p in prompt_parts)
         neg_body = _extract_negative_visual_terms(constraints)
         if has_any and not neg_body:
             neg_body = "blurry, lowres, watermark, deformed anatomy, oversaturated, text artifacts"
 
+        brief_lines = []
+        if has_any:
+            brief_lines.append(f"- {'Rasio Aspek' if is_id else 'Aspect Ratio'}: {ar_ratio}")
+            if role:
+                brief_lines.append(f"- {'Arahan Gaya' if is_id else 'Art Direction'}: {role.splitlines()[0]}")
+            if context:
+                brief_lines.append(f"- {'Fokus Subjek & Suasana' if is_id else 'Subject & Mood'}: {context.splitlines()[0]}")
+            if output_schema:
+                brief_lines.append(f"- {'Catatan Output' if is_id else 'Output Notes'}: {output_schema.splitlines()[0]}")
+        visual_brief = "\n".join(brief_lines)
+
         md = _md_block([
+            ("RINGKASAN VISUAL" if is_id else "VISUAL BRIEF", visual_brief),
             ("PROMPT", prompt_body),
             ("NEGATIVE PROMPT / --no", neg_body),
-            ("PARAMETERS", f"`{params}`"),
+            ("PARAMETERS", f"`{params}`" if has_any else ""),
         ])
-        xml = _xml_block("visual_prompt", [
-            ("prompt", prompt_body),
-            ("negative_prompt", neg_body),
-            ("parameters", params),
-        ])
-        plain = _plain_block([
-            ("PROMPT:", prompt_body),
-            ("NEGATIVE PROMPT / --no:", neg_body),
-            ("PARAMETERS:", params),
-        ])
-
-    elif arch_id == "data_sql_analytics":
-        cte_lead = (
-            "Protokol CTE-First: Tetapkan grain -> susun CTE dasar -> cegah NULL/fan-out -> sajikan proyeksi akhir + query rekonsiliasi."
-            if is_id
-            else "CTE-First Protocol: Define grain -> stage base CTEs -> guard NULL/fan-out -> emit final projection + reconciliation checks."
+        xml = _xml_block(
+            "visual_prompt",
+            [
+                ("visual_brief", visual_brief),
+                ("prompt", prompt_body),
+                ("negative_prompt", neg_body),
+                ("parameters", params if has_any else ""),
+            ],
+            root_attrs=f'architecture="visual_gen" ar="{ar_ratio}"',
         )
-        cte_body = _join_non_empty(cte_lead if has_any else "", eff_instructions, sep="\n")
-        sql_note = (
-            "- Hanya SQL read-only: DILARANG menulis DROP, DELETE, TRUNCATE, UPDATE, atau string SQL tanpa parameter."
-            if is_id
-            else "- Read-only SQL only: DO NOT emit DROP, DELETE, TRUNCATE, UPDATE, or unparameterized string interpolation."
+        plain = _plain_block(
+            [
+                ("PROMPT:", prompt_body),
+                ("NEGATIVE PROMPT / --no:", neg_body),
+                ("PARAMETERS:", params if has_any else ""),
+            ],
+            sep="\n\n",
         )
-        sql_guardrails = _join_non_empty(sql_note if has_any else "", constraints, sep="\n")
-        md = _md_block([
-            ("Analytics Engineer Role", role),
-            ("Business Question & Schema Context", context),
-            ("CTE-First Query Protocol", cte_body),
-            ("Read-Only SQL Guardrails", sql_guardrails),
-            ("Deliverables", output_schema),
-        ])
-        xml = _xml_block("sql_analytics_spec", [
-            ("analytics_engineer_role", role),
-            ("business_schema_context", context),
-            ("cte_query_protocol", cte_body),
-            ("readonly_sql_guardrails", sql_guardrails),
-            ("deliverables", output_schema),
-        ])
-        plain = _plain_block([
-            ("ANALYTICS ENGINEER ROLE:", role),
-            ("BUSINESS QUESTION & SCHEMA CONTEXT:", context),
-            ("CTE-FIRST QUERY PROTOCOL:", cte_body),
-            ("READ-ONLY SQL GUARDRAILS:", sql_guardrails),
-            ("DELIVERABLES:", output_schema),
-        ])
 
     else:
         out = _render_standard_5pillar(
@@ -3810,16 +3033,19 @@ def build_heuristic_prompt(
     }
 
     render_opts = {
-        "audience": final_audience,
-        "tone": final_tone,
+        "audience": audience,
+        "tone": tone,
         "user_profile": user_profile,
         "conciseness": conc_raw,
+        "raw_input": text,
     }
+    # Preserve exact legacy EN headings on default standard_5pillar when caller omitted explicit lang
+    render_lang = "en" if (target_arch == "standard_5pillar" and not explicit_lang) else lang
     rendered = render_prompt_formats(
         pillar_data,
         architecture=target_arch,
         reasoning_mode=reasoning_mode,
-        lang=lang,
+        lang=render_lang,
         options=render_opts,
     )
 

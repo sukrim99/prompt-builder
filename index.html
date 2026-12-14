@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Prompt Builder Studio — 5-Pillar AI Prompt Engineering Workbench</title>
+  <title>Prompt Builder Studio v4.0 — AI Prompt Engineering Workbench</title>
 
   <!-- Inline SVG Favicon (Zero Network Requests) -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236366f1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='4 17 10 11 4 5'/%3E%3Cline x1='12' y1='19' x2='20' y2='19'/%3E%3C/svg%3E" />
@@ -25,33 +25,47 @@
     })();
   </script>
 
-  <!-- Offline Zero-CDN Design Tokens & Semantic Workbench Stylesheet -->
-  <link rel="stylesheet" href="tokens.css?v=3.3" />
-  <link rel="stylesheet" href="styles.css?v=3.3" />
+  <!-- Offline Zero-CDN Design Tokens & Stitch Obsidian Workbench Stylesheet -->
+  <link rel="stylesheet" href="tokens.css?v=4.0" />
+  <link rel="stylesheet" href="styles.css?v=4.0" />
 </head>
 <body>
   <div class="app-shell">
 
     <!-- ======================================================================
-         TOP COMMAND TITLEBAR (48px)
+         TOP COMMAND HEADER (52px, Single Clean Row, Zero Duplicate Controls)
          ====================================================================== -->
     <header class="titlebar">
       <div class="titlebar-left">
-        <!-- Sidebar / History Drawer Toggle -->
-        <button
-          type="button"
-          id="btnHistoryDrawer"
-          onclick="toggleHistoryDrawer()"
-          class="icon-btn"
-          title="Tampilkan atau sembunyikan sidebar Preset &amp; Riwayat (Ctrl+H)"
-          aria-label="Tampilkan atau sembunyikan sidebar Preset dan Riwayat"
-          aria-expanded="true"
-          aria-controls="historyDrawer"
-        >
-          <i data-lucide="panel-left" class="icon icon--sm icon-indigo"></i>
-          <span class="titlebar-label">Riwayat</span>
-          <span id="historyCountBadge" class="count-pill">0</span>
-        </button>
+        <!-- Slide-Over Drawer Triggers (Riwayat & Preset Domain) -->
+        <div class="header-drawer-triggers">
+          <button
+            type="button"
+            id="btnHistoryDrawer"
+            onclick="openStudioDrawer('history')"
+            class="icon-btn icon-btn--badge"
+            title="Buka Riwayat Prompt (Ctrl+H)"
+            aria-label="Buka Riwayat Prompt"
+            aria-expanded="false"
+            aria-controls="historyDrawer"
+          >
+            <i data-lucide="clock" class="icon icon--sm"></i>
+            <span id="historyCountBadge" class="badge-float">0</span>
+          </button>
+
+          <button
+            type="button"
+            id="btnPresetsDrawer"
+            onclick="openStudioDrawer('presets')"
+            class="icon-btn"
+            title="Buka Pustaka Preset Domain (20)"
+            aria-label="Buka Pustaka Preset Domain"
+            aria-expanded="false"
+            aria-controls="historyDrawer"
+          >
+            <i data-lucide="layout-grid" class="icon icon--sm"></i>
+          </button>
+        </div>
 
         <!-- Brand Mark & Title -->
         <div class="brand-cluster">
@@ -61,96 +75,117 @@
           <h1 class="brand-title">
             Prompt<span class="brand-title-accent">Builder</span>
           </h1>
-          <span class="version-tag">Studio v3.3</span>
+          <span class="version-tag">Studio v4.0</span>
           <span id="desktopModeBadge" class="desktop-badge hidden" title="Berjalan dalam mode Desktop Native Windows">
             <i data-lucide="monitor" class="icon icon--xs"></i>
             <span>Desktop</span>
           </span>
         </div>
-
-        <!-- Antigravity CLI Live Status Pill -->
-        <div id="cliStatusBadge" class="status-pill" title="Status koneksi lokal Antigravity CLI (agy.exe)">
-          <span id="cliStatusDot" class="status-dot status-dot--pulse"></span>
-          <span id="cliStatusText" class="status-pill-text">Memeriksa Antigravity CLI...</span>
-        </div>
       </div>
 
       <div class="titlebar-right">
-        <!-- AI Engine Provider Selector -->
-        <div class="titlebar-control">
-          <i data-lucide="cpu" class="icon icon--sm icon-indigo"></i>
-          <label for="apiProvider" class="sr-only">Pilih Engine AI</label>
-          <select id="apiProvider" onchange="handleProviderChange()" class="titlebar-select">
-            <option value="antigravity_cli" id="optAntigravity">Antigravity CLI (Local Zero-Key)</option>
-            <option value="heuristic">Local 5-Pillar Heuristic (Instant)</option>
-            <option value="gemini">Google Gemini API</option>
-            <option value="openai">OpenAI API</option>
-            <option value="openrouter">OpenRouter / Custom</option>
-          </select>
-        </div>
+        <!-- Single Consolidated Engine Status Pill + Popover -->
+        <div class="popover-anchor" id="enginePopoverAnchor">
+          <button
+            type="button"
+            id="cliStatusBadge"
+            onclick="toggleEnginePopover(event)"
+            class="status-pill status-pill--btn"
+            title="Pengaturan Engine AI &amp; Status Koneksi"
+            aria-label="Pengaturan Engine AI dan Status Koneksi"
+            aria-haspopup="true"
+            aria-expanded="false"
+            aria-controls="enginePopover"
+          >
+            <span id="cliStatusDot" class="status-dot status-dot--pulse"></span>
+            <span id="cliStatusText" class="status-pill-text">Memeriksa CLI...</span>
+            <i data-lucide="chevron-down" class="icon icon--xs status-pill-chevron"></i>
+          </button>
 
-        <!-- API Key Input (Visible only for Cloud API providers) -->
-        <form id="apiKeyForm" onsubmit="event.preventDefault(); saveSettings();" class="contents">
-          <input type="text" name="username" value="api-user" autocomplete="username" class="sr-only" tabindex="-1" aria-hidden="true" />
-          <div id="apiKeyContainer" class="titlebar-control hidden">
-            <i data-lucide="key-round" class="icon icon--sm icon-muted"></i>
-            <label for="apiKeyInput" class="sr-only">API Key Provider</label>
-            <input
-              id="apiKeyInput"
-              name="apiKey"
-              type="password"
-              autocomplete="current-password"
-              placeholder="Tempel API Key..."
-              onchange="saveSettings()"
-              class="titlebar-input"
-            />
-            <button
-              type="button"
-              onclick="toggleApiKeyVisibility()"
-              class="icon-btn icon-btn--bare"
-              title="Tampilkan atau sembunyikan API Key"
-              aria-label="Tampilkan atau sembunyikan API Key"
-            >
-              <i data-lucide="eye" id="eyeIcon" class="icon icon--sm"></i>
-            </button>
+          <!-- Engine Configuration Popover -->
+          <div id="enginePopover" class="studio-popover studio-popover--engine hidden" role="dialog" aria-label="Konfigurasi Engine dan Model AI">
+            <div class="popover-header">
+              <span class="popover-eyebrow">Engine &amp; Model</span>
+              <button
+                type="button"
+                onclick="checkAntigravityStatus(true)"
+                class="btn-micro"
+                title="Periksa ulang koneksi Antigravity CLI"
+              >
+                <i data-lucide="refresh-cw" class="icon icon--xs"></i>
+                <span>Cek Ulang</span>
+              </button>
+            </div>
+
+            <div class="popover-field">
+              <label for="apiProvider" class="control-label">Provider Aktif</label>
+              <select id="apiProvider" onchange="handleProviderChange()" class="control-select">
+                <option value="antigravity_cli" id="optAntigravity">Antigravity CLI (Lokal Zero-Key)</option>
+                <option value="heuristic">Heuristic Lokal (Offline Instan)</option>
+                <option value="gemini">Google Gemini API</option>
+                <option value="openai">OpenAI API</option>
+                <option value="openrouter">OpenRouter / Custom</option>
+              </select>
+            </div>
+
+            <!-- API Key Input (Visible only for Cloud API providers) -->
+            <form id="apiKeyForm" onsubmit="event.preventDefault(); saveSettings();" class="contents">
+              <input type="text" name="username" value="api-user" autocomplete="username" class="sr-only" tabindex="-1" aria-hidden="true" />
+              <div id="apiKeyContainer" class="popover-field hidden">
+                <label for="apiKeyInput" class="control-label">API Key Provider</label>
+                <div class="input-with-action">
+                  <input
+                    id="apiKeyInput"
+                    name="apiKey"
+                    type="password"
+                    autocomplete="current-password"
+                    placeholder="Tempel API Key..."
+                    onchange="saveSettings()"
+                    class="control-input"
+                  />
+                  <button
+                    type="button"
+                    onclick="toggleApiKeyVisibility(event)"
+                    class="icon-btn icon-btn--bare"
+                    title="Tampilkan atau sembunyikan API Key"
+                    aria-label="Tampilkan atau sembunyikan API Key"
+                  >
+                    <i data-lucide="eye" id="eyeIcon" class="icon icon--sm"></i>
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            <!-- Model ID Input -->
+            <div id="modelInputContainer" class="popover-field">
+              <label for="modelNameInput" class="control-label">Model ID (Opsional)</label>
+              <input
+                id="modelNameInput"
+                type="text"
+                list="agyModelsList"
+                placeholder="Default Model (Otomatis)"
+                onchange="saveSettings(); updateEnginePillLabel();"
+                class="control-input"
+              />
+              <datalist id="agyModelsList">
+                <option value="gemini-3.8-flash-low"></option>
+                <option value="gemini-4-argon-medium"></option>
+                <option value="gemini-4-argon-low"></option>
+                <option value="gemini-4-neon-low"></option>
+                <option value="gemini-4-neon-medium"></option>
+                <option value="gemini-4-neon-high"></option>
+                <option value="claude-sonnet-5-5-medium"></option>
+                <option value="claude-opus-5-5-medium"></option>
+                <option value="gpt-oss-120b-medium"></option>
+              </datalist>
+            </div>
+
+            <div class="popover-footer">
+              <span class="popover-footer-label">Status Koneksi</span>
+              <span id="cliConnectionDetail" class="popover-status-val">Memeriksa...</span>
+            </div>
           </div>
-        </form>
-
-        <!-- Model Name Input -->
-        <div id="modelInputContainer" class="titlebar-control" title="Model ID (kosongkan untuk default terbaik)">
-          <i data-lucide="layers" class="icon icon--sm icon-muted"></i>
-          <input
-            id="modelNameInput"
-            type="text"
-            list="agyModelsList"
-            placeholder="Default Model"
-            onchange="saveSettings()"
-            aria-label="Model Name"
-            class="titlebar-input titlebar-input--model"
-          />
-          <datalist id="agyModelsList">
-            <option value="gemini-3.8-flash-low"></option>
-            <option value="gemini-4-argon-medium"></option>
-            <option value="gemini-4-argon-low"></option>
-            <option value="gemini-4-neon-low"></option>
-            <option value="gemini-4-neon-medium"></option>
-            <option value="gemini-4-neon-high"></option>
-            <option value="claude-sonnet-5-5-medium"></option>
-            <option value="claude-opus-5-5-medium"></option>
-            <option value="gpt-oss-120b-medium"></option>
-          </datalist>
         </div>
-
-        <!-- Refresh CLI Status -->
-        <button
-          type="button"
-          onclick="checkAntigravityStatus(true)"
-          class="icon-btn"
-          title="Periksa ulang koneksi Antigravity CLI"
-          aria-label="Periksa ulang koneksi Antigravity CLI"
-        >
-          <i data-lucide="refresh-cw" class="icon icon--sm"></i>
-        </button>
 
         <!-- Dark / Light Studio Theme Toggle -->
         <button
@@ -167,33 +202,83 @@
     </header>
 
     <!-- ======================================================================
-         3-ZONE DESKTOP WORKBENCH
+         SLIDE-OVER DRAWER: RIWAYAT & PRESET DOMAIN (Hidden by Default)
          ====================================================================== -->
-    <div class="workbench">
+    <div
+      id="historyBackdrop"
+      onclick="toggleHistoryDrawer(false)"
+      class="drawer-backdrop"
+      aria-hidden="true"
+    ></div>
 
-      <!-- Backdrop for narrow-screen slide-over drawer (<1100px) -->
-      <div
-        id="historyBackdrop"
-        onclick="toggleHistoryDrawer(false)"
-        class="drawer-backdrop"
-        aria-hidden="true"
-      ></div>
+    <aside
+      id="historyDrawer"
+      class="slide-drawer"
+      aria-label="Panel Riwayat Prompt dan Preset Domain"
+      aria-hidden="true"
+    >
+      <div class="drawer-header">
+        <div class="segmented-group" role="tablist" aria-label="Navigasi Drawer">
+          <button
+            type="button"
+            id="tabDrawerHistory"
+            role="tab"
+            aria-selected="true"
+            aria-controls="drawerHistoryPanel"
+            onclick="switchDrawerTab('history')"
+            class="seg-btn is-active"
+          >
+            Riwayat
+          </button>
+          <button
+            type="button"
+            id="tabDrawerPresets"
+            role="tab"
+            aria-selected="false"
+            aria-controls="drawerPresetsPanel"
+            onclick="switchDrawerTab('presets')"
+            class="seg-btn"
+          >
+            Preset Domain
+          </button>
+        </div>
 
-      <!-- ====================================================================
-           ZONE 1: LEFT RAIL (Presets, Quick Examples, Searchable History)
-           ==================================================================== -->
-      <aside
-        id="historyDrawer"
-        class="sidebar-rail"
-        aria-label="Navigasi Preset dan Riwayat Prompt Tersimpan"
-      >
-        <!-- Domain Preset Blueprints (20 Presets across 4 Categories) -->
-        <div class="sidebar-section sidebar-section--presets">
-          <div class="sidebar-section-header">
-            <span class="sidebar-eyebrow">Domain Presets</span>
-            <span class="preset-count-tag">20</span>
+        <button
+          type="button"
+          onclick="toggleHistoryDrawer(false)"
+          class="icon-btn icon-btn--compact"
+          aria-label="Tutup panel drawer"
+          title="Tutup (Esc)"
+        >
+          <i data-lucide="x" class="icon icon--sm"></i>
+        </button>
+      </div>
+
+      <!-- Drawer Tab 1: Riwayat Prompt -->
+      <div id="drawerHistoryPanel" class="drawer-tab-panel" role="tabpanel" aria-labelledby="tabDrawerHistory">
+        <div class="drawer-toolbar">
+          <div class="search-field">
+            <i data-lucide="search" class="icon icon--xs icon-muted"></i>
+            <label for="historySearchInput" class="sr-only">Cari riwayat prompt</label>
+            <input
+              id="historySearchInput"
+              type="search"
+              placeholder="Cari riwayat prompt..."
+              oninput="filterHistoryList(this.value)"
+              class="search-input"
+            />
           </div>
-          <div class="search-field search-field--compact">
+          <button type="button" onclick="clearAllHistory()" class="btn-micro btn-micro--danger" title="Hapus seluruh riwayat">
+            Hapus
+          </button>
+        </div>
+        <div id="historyList" class="history-list"></div>
+      </div>
+
+      <!-- Drawer Tab 2: 20 Domain Presets across 4 Categories -->
+      <div id="drawerPresetsPanel" class="drawer-tab-panel hidden" role="tabpanel" aria-labelledby="tabDrawerPresets">
+        <div class="drawer-toolbar">
+          <div class="search-field">
             <i data-lucide="search" class="icon icon--xs icon-muted"></i>
             <label for="presetSearchInput" class="sr-only">Cari domain preset</label>
             <input
@@ -204,341 +289,332 @@
               class="search-input"
             />
           </div>
-          <div id="presetCategoryList" class="preset-category-list" role="group" aria-label="Domain Preset Blueprint">
-            <div class="preset-category-group" data-category="engineering">
-              <div class="preset-category-label">Engineering &amp; Data</div>
-              <div class="preset-list">
-                <button type="button" data-preset="code_architecture" data-category="engineering" onclick="applyDomainPreset('code_architecture')" class="preset-chip">
-                  <i data-lucide="code-2" class="icon icon--sm icon-indigo"></i>
-                  <span>Code Architecture</span>
-                </button>
-                <button type="button" data-preset="frontend_ui" data-category="engineering" onclick="applyDomainPreset('frontend_ui')" class="preset-chip">
-                  <i data-lucide="layout" class="icon icon--sm icon-indigo"></i>
-                  <span>Frontend &amp; UI/UX</span>
-                </button>
-                <button type="button" data-preset="data_sql" data-category="engineering" onclick="applyDomainPreset('data_sql')" class="preset-chip">
-                  <i data-lucide="database" class="icon icon--sm icon-indigo"></i>
-                  <span>Data &amp; SQL Analytics</span>
-                </button>
-                <button type="button" data-preset="data_science_ml" data-category="engineering" onclick="applyDomainPreset('data_science_ml')" class="preset-chip">
-                  <i data-lucide="bar-chart-3" class="icon icon--sm icon-indigo"></i>
-                  <span>Data Science &amp; ML</span>
-                </button>
-                <button type="button" data-preset="devops_cloud" data-category="engineering" onclick="applyDomainPreset('devops_cloud')" class="preset-chip">
-                  <i data-lucide="cloud" class="icon icon--sm icon-indigo"></i>
-                  <span>DevOps &amp; Cloud Infra</span>
-                </button>
-                <button type="button" data-preset="cybersecurity_audit" data-category="engineering" onclick="applyDomainPreset('cybersecurity_audit')" class="preset-chip">
-                  <i data-lucide="shield-check" class="icon icon--sm icon-indigo"></i>
-                  <span>Cybersecurity &amp; Red Team</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="preset-category-group" data-category="ai_agents">
-              <div class="preset-category-label">AI, Agents &amp; Quality</div>
-              <div class="preset-list">
-                <button type="button" data-preset="agentic" data-category="ai_agents" onclick="applyDomainPreset('agentic')" class="preset-chip">
-                  <i data-lucide="bot" class="icon icon--sm icon-emerald"></i>
-                  <span>Autonomous Agent &amp; MCP</span>
-                </button>
-                <button type="button" data-preset="meta_prompting" data-category="ai_agents" onclick="applyDomainPreset('meta_prompting')" class="preset-chip">
-                  <i data-lucide="cpu" class="icon icon--sm icon-emerald"></i>
-                  <span>System Meta-Prompting</span>
-                </button>
-                <button type="button" data-preset="qa_debugging" data-category="ai_agents" onclick="applyDomainPreset('qa_debugging')" class="preset-chip">
-                  <i data-lucide="bug" class="icon icon--sm icon-emerald"></i>
-                  <span>QA, Testing &amp; Debugging</span>
-                </button>
-                <button type="button" data-preset="api_schema_design" data-category="ai_agents" onclick="applyDomainPreset('api_schema_design')" class="preset-chip">
-                  <i data-lucide="layers" class="icon icon--sm icon-emerald"></i>
-                  <span>API &amp; Schema Contract</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="preset-category-group" data-category="business_ops">
-              <div class="preset-category-label">Business, Product &amp; Ops</div>
-              <div class="preset-list">
-                <button type="button" data-preset="business" data-category="business_ops" onclick="applyDomainPreset('business')" class="preset-chip">
-                  <i data-lucide="briefcase" class="icon icon--sm icon-amber"></i>
-                  <span>Business Strategy</span>
-                </button>
-                <button type="button" data-preset="marketing_copywriting" data-category="business_ops" onclick="applyDomainPreset('marketing_copywriting')" class="preset-chip">
-                  <i data-lucide="megaphone" class="icon icon--sm icon-amber"></i>
-                  <span>Marketing &amp; Copywriting</span>
-                </button>
-                <button type="button" data-preset="product_management" data-category="business_ops" onclick="applyDomainPreset('product_management')" class="preset-chip">
-                  <i data-lucide="kanban" class="icon icon--sm icon-amber"></i>
-                  <span>Product Management &amp; PRD</span>
-                </button>
-                <button type="button" data-preset="finance_analysis" data-category="business_ops" onclick="applyDomainPreset('finance_analysis')" class="preset-chip">
-                  <i data-lucide="trending-up" class="icon icon--sm icon-amber"></i>
-                  <span>Finance &amp; Modeling</span>
-                </button>
-                <button type="button" data-preset="legal_compliance" data-category="business_ops" onclick="applyDomainPreset('legal_compliance')" class="preset-chip">
-                  <i data-lucide="scale" class="icon icon--sm icon-amber"></i>
-                  <span>Legal &amp; Compliance</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="preset-category-group" data-category="research_creative">
-              <div class="preset-category-label">Research, Education &amp; Creative</div>
-              <div class="preset-list">
-                <button type="button" data-preset="academic" data-category="research_creative" onclick="applyDomainPreset('academic')" class="preset-chip">
-                  <i data-lucide="graduation-cap" class="icon icon--sm icon-cyan"></i>
-                  <span>Academic Research</span>
-                </button>
-                <button type="button" data-preset="education_tutor" data-category="research_creative" onclick="applyDomainPreset('education_tutor')" class="preset-chip">
-                  <i data-lucide="book-open" class="icon icon--sm icon-cyan"></i>
-                  <span>Education &amp; Socratic Tutor</span>
-                </button>
-                <button type="button" data-preset="technical_writing" data-category="research_creative" onclick="applyDomainPreset('technical_writing')" class="preset-chip">
-                  <i data-lucide="pen-tool" class="icon icon--sm icon-cyan"></i>
-                  <span>Technical Writing &amp; Docs</span>
-                </button>
-                <button type="button" data-preset="creative_visual" data-category="research_creative" onclick="applyDomainPreset('creative_visual')" class="preset-chip">
-                  <i data-lucide="image" class="icon icon--sm icon-cyan"></i>
-                  <span>Creative &amp; Visual AI</span>
-                </button>
-                <button type="button" data-preset="content_video" data-category="research_creative" onclick="applyDomainPreset('content_video')" class="preset-chip">
-                  <i data-lucide="film" class="icon icon--sm icon-cyan"></i>
-                  <span>Content &amp; Video Script</span>
-                </button>
-              </div>
-            </div>
-          </div>
+          <span class="preset-count-tag">20</span>
         </div>
 
-        <!-- Quick Examples -->
-        <div class="sidebar-section">
-          <div class="sidebar-section-header">
-            <span class="sidebar-eyebrow">Contoh Cepat</span>
-          </div>
-          <div class="example-grid">
-            <button type="button" onclick="loadExample('coding')" class="example-chip">Coding</button>
-            <button type="button" onclick="loadExample('research')" class="example-chip">Riset</button>
-            <button type="button" onclick="loadExample('business')" class="example-chip">Bisnis</button>
-            <button type="button" onclick="loadExample('agent')" class="example-chip">Agent</button>
-          </div>
-        </div>
-
-        <!-- Searchable Prompt History -->
-        <div class="sidebar-section sidebar-section--history">
-          <div class="sidebar-section-header">
-            <span class="sidebar-eyebrow">
-              <i data-lucide="history" class="icon icon--xs icon-indigo"></i>
-              <span>Riwayat Prompt</span>
-            </span>
-            <div class="pillar-actions">
-              <button type="button" onclick="clearAllHistory()" class="btn-micro btn-micro--danger" title="Hapus seluruh riwayat">
-                Hapus
+        <div id="presetCategoryList" class="preset-category-list" role="group" aria-label="Domain Preset Blueprint">
+          <div class="preset-category-group" data-category="engineering">
+            <div class="preset-category-label">Engineering &amp; Data</div>
+            <div class="preset-list">
+              <button type="button" data-preset="code_architecture" data-category="engineering" onclick="applyDomainPreset('code_architecture'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="code-2" class="icon icon--sm icon-indigo"></i>
+                <span>Code Architecture</span>
               </button>
-              <button type="button" onclick="toggleHistoryDrawer(false)" class="pillar-action-btn" aria-label="Tutup sidebar riwayat" title="Tutup sidebar">
-                <i data-lucide="x" class="icon icon--xs"></i>
+              <button type="button" data-preset="frontend_ui" data-category="engineering" onclick="applyDomainPreset('frontend_ui'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="layout" class="icon icon--sm icon-indigo"></i>
+                <span>Frontend &amp; UI/UX</span>
+              </button>
+              <button type="button" data-preset="data_sql" data-category="engineering" onclick="applyDomainPreset('data_sql'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="database" class="icon icon--sm icon-indigo"></i>
+                <span>Data &amp; SQL Analytics</span>
+              </button>
+              <button type="button" data-preset="data_science_ml" data-category="engineering" onclick="applyDomainPreset('data_science_ml'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="bar-chart-3" class="icon icon--sm icon-indigo"></i>
+                <span>Data Science &amp; ML</span>
+              </button>
+              <button type="button" data-preset="devops_cloud" data-category="engineering" onclick="applyDomainPreset('devops_cloud'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="cloud" class="icon icon--sm icon-indigo"></i>
+                <span>DevOps &amp; Cloud Infra</span>
+              </button>
+              <button type="button" data-preset="cybersecurity_audit" data-category="engineering" onclick="applyDomainPreset('cybersecurity_audit'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="shield-check" class="icon icon--sm icon-indigo"></i>
+                <span>Cybersecurity &amp; Red Team</span>
               </button>
             </div>
           </div>
 
-          <div class="search-field">
-            <i data-lucide="search" class="icon icon--xs icon-muted"></i>
-            <label for="historySearchInput" class="sr-only">Cari riwayat prompt</label>
-            <input
-              id="historySearchInput"
-              type="search"
-              placeholder="Cari riwayat..."
-              oninput="filterHistoryList(this.value)"
-              class="search-input"
-            />
+          <div class="preset-category-group" data-category="ai_agents">
+            <div class="preset-category-label">AI, Agents &amp; Quality</div>
+            <div class="preset-list">
+              <button type="button" data-preset="agentic" data-category="ai_agents" onclick="applyDomainPreset('agentic'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="bot" class="icon icon--sm icon-emerald"></i>
+                <span>Autonomous Agent &amp; MCP</span>
+              </button>
+              <button type="button" data-preset="meta_prompting" data-category="ai_agents" onclick="applyDomainPreset('meta_prompting'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="cpu" class="icon icon--sm icon-emerald"></i>
+                <span>System Meta-Prompting</span>
+              </button>
+              <button type="button" data-preset="qa_debugging" data-category="ai_agents" onclick="applyDomainPreset('qa_debugging'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="bug" class="icon icon--sm icon-emerald"></i>
+                <span>QA, Testing &amp; Debugging</span>
+              </button>
+              <button type="button" data-preset="api_schema_design" data-category="ai_agents" onclick="applyDomainPreset('api_schema_design'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="layers" class="icon icon--sm icon-emerald"></i>
+                <span>API &amp; Schema Contract</span>
+              </button>
+            </div>
           </div>
 
-          <div id="historyList" class="history-list"></div>
+          <div class="preset-category-group" data-category="business_ops">
+            <div class="preset-category-label">Business, Product &amp; Ops</div>
+            <div class="preset-list">
+              <button type="button" data-preset="business" data-category="business_ops" onclick="applyDomainPreset('business'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="briefcase" class="icon icon--sm icon-amber"></i>
+                <span>Business Strategy</span>
+              </button>
+              <button type="button" data-preset="marketing_copywriting" data-category="business_ops" onclick="applyDomainPreset('marketing_copywriting'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="megaphone" class="icon icon--sm icon-amber"></i>
+                <span>Marketing &amp; Copywriting</span>
+              </button>
+              <button type="button" data-preset="product_management" data-category="business_ops" onclick="applyDomainPreset('product_management'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="kanban" class="icon icon--sm icon-amber"></i>
+                <span>Product Management &amp; PRD</span>
+              </button>
+              <button type="button" data-preset="finance_analysis" data-category="business_ops" onclick="applyDomainPreset('finance_analysis'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="trending-up" class="icon icon--sm icon-amber"></i>
+                <span>Finance &amp; Modeling</span>
+              </button>
+              <button type="button" data-preset="legal_compliance" data-category="business_ops" onclick="applyDomainPreset('legal_compliance'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="scale" class="icon icon--sm icon-amber"></i>
+                <span>Legal &amp; Compliance</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="preset-category-group" data-category="research_creative">
+            <div class="preset-category-label">Research, Education &amp; Creative</div>
+            <div class="preset-list">
+              <button type="button" data-preset="academic" data-category="research_creative" onclick="applyDomainPreset('academic'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="graduation-cap" class="icon icon--sm icon-cyan"></i>
+                <span>Academic Research</span>
+              </button>
+              <button type="button" data-preset="education_tutor" data-category="research_creative" onclick="applyDomainPreset('education_tutor'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="book-open" class="icon icon--sm icon-cyan"></i>
+                <span>Education &amp; Socratic Tutor</span>
+              </button>
+              <button type="button" data-preset="technical_writing" data-category="research_creative" onclick="applyDomainPreset('technical_writing'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="pen-tool" class="icon icon--sm icon-cyan"></i>
+                <span>Technical Writing &amp; Docs</span>
+              </button>
+              <button type="button" data-preset="creative_visual" data-category="research_creative" onclick="applyDomainPreset('creative_visual'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="image" class="icon icon--sm icon-cyan"></i>
+                <span>Creative &amp; Visual AI</span>
+              </button>
+              <button type="button" data-preset="content_video" data-category="research_creative" onclick="applyDomainPreset('content_video'); toggleHistoryDrawer(false);" class="preset-chip">
+                <i data-lucide="film" class="icon icon--sm icon-cyan"></i>
+                <span>Content &amp; Video Script</span>
+              </button>
+            </div>
+          </div>
         </div>
-      </aside>
+      </div>
+    </aside>
+
+    <!-- ======================================================================
+         2-COLUMN SPACIOUS WORKSPACE (Left Input 45% | Right Output 55%)
+         ====================================================================== -->
+    <div class="workbench">
 
       <!-- ====================================================================
-           ZONE 2: CENTER BUILDER PANE (Raw Input + 5-Pillar Editor)
+           LEFT COLUMN (45%): IDE PROMPT & COMPACT CORE CONTROLS
            ==================================================================== -->
-      <main class="pane-builder" aria-label="Konfigurasi Ide dan Editor 5 Pilar">
+      <main class="pane-builder" aria-label="Input Ide dan Konfigurasi Prompt">
+        <section class="studio-card studio-card--input">
+          <!-- Card Header -->
+          <div class="card-header">
+            <div class="card-header-left">
+              <span class="card-accent-dot" aria-hidden="true"></span>
+              <h2 class="card-title">Ide Prompt</h2>
+              <span id="activeDomainPill" class="pill pill--accent">Auto / General</span>
+            </div>
 
-        <!-- Panel 1: Raw Idea Studio & Compact Control Matrix -->
-        <section class="studio-panel" aria-label="Ide Mentah dan Konfigurasi">
-          <div class="panel-header">
-            <div class="panel-title-group">
-              <span class="panel-icon-badge panel-icon-badge--indigo">
-                <i data-lucide="wand-2" class="icon icon--sm"></i>
-              </span>
-              <div>
-                <h2 class="panel-title">1. Ide Mentah &amp; Konfigurasi</h2>
-                <p class="panel-subtitle">Tulis instruksi singkat lalu racik ke arsitektur 5 pilar.</p>
+            <div class="card-header-right">
+              <!-- Quick Examples Dropdown -->
+              <div class="popover-anchor">
+                <button
+                  type="button"
+                  id="btnExamplesDropdown"
+                  onclick="toggleExamplesMenu(event)"
+                  class="ghost-btn"
+                  aria-haspopup="true"
+                  aria-expanded="false"
+                  aria-controls="examplesMenu"
+                >
+                  <span>Contoh</span>
+                  <i data-lucide="chevron-down" class="icon icon--xs icon-muted"></i>
+                </button>
+                <div id="examplesMenu" class="studio-popover studio-popover--menu hidden" role="menu">
+                  <button type="button" role="menuitem" onclick="loadExample('coding'); closeAllPopovers();" class="menu-item">
+                    <i data-lucide="code-2" class="icon icon--sm icon-indigo"></i>
+                    <span>API Auth FastAPI + PostgreSQL</span>
+                  </button>
+                  <button type="button" role="menuitem" onclick="loadExample('research'); closeAllPopovers();" class="menu-item">
+                    <i data-lucide="graduation-cap" class="icon icon--sm icon-cyan"></i>
+                    <span>Riset Akademik &amp; Literatur</span>
+                  </button>
+                  <button type="button" role="menuitem" onclick="loadExample('business'); closeAllPopovers();" class="menu-item">
+                    <i data-lucide="briefcase" class="icon icon--sm icon-amber"></i>
+                    <span>Strategi Bisnis &amp; Go-To-Market</span>
+                  </button>
+                  <button type="button" role="menuitem" onclick="loadExample('agent'); closeAllPopovers();" class="menu-item">
+                    <i data-lucide="bot" class="icon icon--sm icon-emerald"></i>
+                    <span>Autonomous Coding Agent</span>
+                  </button>
+                </div>
+              </div>
+
+              <button type="button" onclick="clearRawInput()" class="ghost-btn ghost-btn--danger" title="Kosongkan ide mentah">
+                Bersihkan
+              </button>
+            </div>
+          </div>
+
+          <!-- Card Body -->
+          <div class="input-card-body">
+            <!-- Spacious Idea Textarea -->
+            <div class="textarea-shell">
+              <label for="rawInput" class="sr-only">Ide atau Instruksi Mentah</label>
+              <textarea
+                id="rawInput"
+                rows="7"
+                placeholder="Tulis ide singkatmu di sini... Contoh: 'Buat sistem autentikasi JWT di FastAPI dengan refresh token rotation dan proteksi replay attack'"
+                class="raw-textarea"
+              ></textarea>
+              <div class="input-meta-row">
+                <span class="shortcut-hint">
+                  <kbd class="keycap">Ctrl</kbd>+<kbd class="keycap">Enter</kbd>
+                  <span>racik cepat</span>
+                </span>
+                <button
+                  type="button"
+                  id="ambiguityIndicatorBtn"
+                  onclick="toggleAdvancedSettings(true)"
+                  class="hint-pill hidden"
+                  title="Buka Pengaturan Lanjutan untuk melihat saran konteks"
+                >
+                  <i data-lucide="sparkles" class="icon icon--xs"></i>
+                  <span id="ambiguityIndicatorText">Saran konteks tersedia</span>
+                </button>
               </div>
             </div>
-            <button type="button" onclick="clearRawInput()" class="text-link-btn" title="Kosongkan ide mentah">
-              Bersihkan
-            </button>
-          </div>
 
-          <div>
-            <label for="rawInput" class="sr-only">Ide atau Instruksi Mentah</label>
-            <textarea
-              id="rawInput"
-              rows="4"
-              placeholder="Ketik ide kasar atau spesifikasi singkat tugas Anda di sini (contoh: 'Buat sistem autentikasi JWT di FastAPI dengan refresh token rotation dan proteksi replay attack')..."
-              class="raw-textarea"
-            ></textarea>
-            <div class="input-meta-bar">
-              <span class="shortcut-hint">
-                <span>Pintasan:</span>
-                <kbd class="keycap">Ctrl</kbd>
-                <span>+</span>
-                <kbd class="keycap">Enter</kbd>
-                <span>racik</span>
-              </span>
-              <span class="shortcut-hint">
-                <kbd class="keycap">Alt+1..5</kbd>
-                <span>fokus pilar</span>
-              </span>
-            </div>
-            <!-- Smart Ambiguity & Clarification Chips -->
-            <div id="ambiguityChipsContainer" class="chip-strip"></div>
-          </div>
+            <!-- Single Compact Core Control Row (Target AI + Bahasa + Lanjutan) -->
+            <div class="core-controls-row">
+              <div class="control-cell control-cell--arch">
+                <label for="targetArchSelect" class="control-label">Target AI</label>
+                <select id="targetArchSelect" onchange="setTargetArchitecture(this.value)" class="control-select">
+                  <optgroup label="Model AI Populer (6)">
+                    <option value="standard_5pillar">Universal (Semua AI)</option>
+                    <option value="openai_gpt">ChatGPT (GPT-4o / GPT-5)</option>
+                    <option value="claude_anthropic">Claude (Sonnet &amp; Opus)</option>
+                    <option value="gemini_structured">Google Gemini (Pro &amp; Flash)</option>
+                    <option value="openai_reasoning">OpenAI Reasoning (o1 / o3 / o4-mini)</option>
+                    <option value="deepseek_r1">DeepSeek R1 (Reasoning)</option>
+                  </optgroup>
+                  <optgroup label="Spesialis &amp; Kreatif (2)">
+                    <option value="coding_agent">Coding Agent (Cursor / Claude Code / Copilot)</option>
+                    <option value="visual_gen">Image AI (Midjourney / Flux / Imagen)</option>
+                  </optgroup>
+                </select>
+              </div>
 
-          <!-- Target Prompt Architecture Selector (27 Architectures across 3 Groups) -->
-          <div class="arch-control-box">
-            <div class="arch-control-top">
-              <label for="targetArchSelect" class="control-label arch-control-label">
-                <i data-lucide="target" class="icon icon--xs icon-indigo"></i>
-                <span>Target Architecture (27)</span>
-              </label>
-              <select id="targetArchSelect" onchange="setTargetArchitecture(this.value)" class="control-select arch-select">
-                <optgroup label="Model-Native Architectures (14)">
-                  <option value="standard_5pillar">Standard 5-Pillar (Universal)</option>
-                  <option value="claude_sonnet_4_6">Claude Sonnet 4.6 (Precision XML)</option>
-                  <option value="claude_opus_4_6">Claude Opus 4.6 (Adaptive Deep Synthesis)</option>
-                  <option value="claude_fable_5_2">Claude Fable 5.2 (Outcome Ownership &amp; Long-Horizon)</option>
-                  <option value="gemini_4_neon">Gemini 4 Neon (Balanced Workhorse)</option>
-                  <option value="gemini_4_carbon">Gemini 4 Carbon (Frontier Deep Architecture)</option>
-                  <option value="gemini_4_argon">Gemini 4 Argon (Enterprise Multi-Domain)</option>
-                  <option value="gemini_4_hydrogen">Gemini 4 Hydrogen (Fast Imperative Executor)</option>
-                  <option value="antigravity_agent">Antigravity Agent (Orchestrator-Executor + MCP)</option>
-                  <option value="openai_gpt">OpenAI GPT-5 / 4.1 (Instructions-First)</option>
-                  <option value="openai_reasoning">OpenAI o3 / o4-mini (CoT-Stripped)</option>
-                  <option value="deepseek_r1">DeepSeek R1 (Zero-Shot Direct User-Turn)</option>
-                  <option value="coding_agent">Coding Agent (Surgical Diff)</option>
-                  <option value="local_small_llm">Local / Small LLM (7B–14B Compact)</option>
-                </optgroup>
-                <optgroup label="Strategic Prompt Frameworks (6)">
-                  <option value="costar">CO-STAR Framework</option>
-                  <option value="risen">RISEN Framework</option>
-                  <option value="crispe">CRISPE Framework</option>
-                  <option value="care_framework">CARE Framework</option>
-                  <option value="rtf_compact">RTF Compact (Role-Task-Format)</option>
-                  <option value="structured_json_api">Strict JSON API Contract</option>
-                </optgroup>
-                <optgroup label="Advanced Reasoning &amp; Specialized (7)">
-                  <option value="react_mcp">ReAct + MCP Tool Loop</option>
-                  <option value="tot_research">Tree-of-Thoughts Deep Research</option>
-                  <option value="cove_audit">Chain-of-Verification (CoVe)</option>
-                  <option value="red_team_audit">Red Team Adversarial Audit</option>
-                  <option value="socratic_tutor">Socratic Tutor &amp; Guided Mastery</option>
-                  <option value="visual_gen">Visual Gen (Midjourney / Flux)</option>
-                  <option value="data_sql_analytics">Data &amp; SQL Analytics (Read-Only)</option>
-                </optgroup>
-              </select>
+              <div class="control-cell control-cell--lang">
+                <label for="outputLang" class="control-label">Bahasa</label>
+                <select id="outputLang" onchange="compileFinalPrompt()" class="control-select">
+                  <option value="id">Indonesia</option>
+                  <option value="en">English</option>
+                </select>
+              </div>
+
+              <div class="control-cell control-cell--adv">
+                <span class="control-label" aria-hidden="true">&nbsp;</span>
+                <button
+                  type="button"
+                  id="btnToggleAdvanced"
+                  onclick="toggleAdvancedSettings()"
+                  aria-expanded="false"
+                  aria-controls="advancedSettingsPanel"
+                  class="btn btn-adv-toggle"
+                >
+                  <i data-lucide="sliders-horizontal" class="icon icon--sm icon-indigo"></i>
+                  <span>Lanjutan</span>
+                  <span id="personalizationBadge" class="adv-badge hidden">0</span>
+                </button>
+              </div>
             </div>
+
+            <!-- Compact 1-Line Architecture Guidance Hint -->
             <div id="archHintBar" class="arch-hint-bar" aria-live="polite">
-              <span class="arch-badge arch-badge--indigo">5-Pillar</span>
-              <span class="arch-hint-text">Struktur universal 5 pilar (Role -&gt; Context -&gt; Instructions -&gt; Constraints -&gt; Output).</span>
-            </div>
-          </div>
-
-          <!-- 4-Column Compact Control Matrix -->
-          <div class="control-grid">
-            <div class="control-cell">
-              <label for="presetSelect" class="control-label">Domain</label>
-              <select id="presetSelect" onchange="applyDomainPreset(this.value)" class="control-select">
-                <option value="general">Auto / General</option>
-                <optgroup label="Engineering &amp; Data">
-                  <option value="code_architecture">Code Architecture</option>
-                  <option value="frontend_ui">Frontend &amp; UI/UX</option>
-                  <option value="data_sql">Data &amp; SQL Analytics</option>
-                  <option value="data_science_ml">Data Science &amp; ML</option>
-                  <option value="devops_cloud">DevOps &amp; Cloud Infra</option>
-                  <option value="cybersecurity_audit">Cybersecurity &amp; Red Team</option>
-                </optgroup>
-                <optgroup label="AI, Agents &amp; Quality">
-                  <option value="agentic">Autonomous Agent &amp; MCP</option>
-                  <option value="meta_prompting">System Meta-Prompting</option>
-                  <option value="qa_debugging">QA, Testing &amp; Debugging</option>
-                  <option value="api_schema_design">API &amp; Schema Contract</option>
-                </optgroup>
-                <optgroup label="Business, Product &amp; Ops">
-                  <option value="business">Business Strategy</option>
-                  <option value="marketing_copywriting">Marketing &amp; Copywriting</option>
-                  <option value="product_management">Product Management &amp; PRD</option>
-                  <option value="finance_analysis">Finance &amp; Modeling</option>
-                  <option value="legal_compliance">Legal &amp; Compliance</option>
-                </optgroup>
-                <optgroup label="Research, Education &amp; Creative">
-                  <option value="academic">Academic Research</option>
-                  <option value="education_tutor">Education &amp; Socratic Tutor</option>
-                  <option value="technical_writing">Technical Writing &amp; Docs</option>
-                  <option value="creative_visual">Creative &amp; Visual AI</option>
-                  <option value="content_video">Content &amp; Video Script</option>
-                </optgroup>
-              </select>
+              <span class="arch-badge arch-badge--indigo">Universal</span>
+              <span class="arch-hint-text">Struktur 5 pilar seimbang yang cocok untuk semua model AI.</span>
             </div>
 
-            <div class="control-cell">
-              <label for="outputLang" class="control-label">Bahasa</label>
-              <select id="outputLang" onchange="compileFinalPrompt()" class="control-select">
-                <option value="id">Indonesia</option>
-                <option value="en">English</option>
-              </select>
-            </div>
+            <!-- Collapsible Pengaturan Lanjutan (Hidden by Default!) -->
+            <div id="advancedSettingsPanel" class="advanced-panel hidden">
+              <div class="advanced-panel-header">
+                <span class="advanced-panel-title">Pengaturan Lanjutan &amp; Personalisasi</span>
+                <button type="button" onclick="resetPersonalization()" class="ghost-btn">Reset default</button>
+              </div>
 
-            <div class="control-cell">
-              <label for="reasoningMode" class="control-label">Reasoning</label>
-              <select id="reasoningMode" onchange="compileFinalPrompt()" class="control-select">
-                <option value="cot">Step-by-Step CoT</option>
-                <option value="first_principles">First Principles</option>
-                <option value="critic">Self-Reflection</option>
-                <option value="direct">Direct Execution</option>
-              </select>
-            </div>
+              <div class="advanced-grid">
+                <div class="control-cell">
+                  <label for="presetSelect" class="control-label">Domain Preset</label>
+                  <select id="presetSelect" onchange="applyDomainPreset(this.value)" class="control-select">
+                    <option value="general">Auto / General</option>
+                    <optgroup label="Engineering &amp; Data">
+                      <option value="code_architecture">Code Architecture</option>
+                      <option value="frontend_ui">Frontend &amp; UI/UX</option>
+                      <option value="data_sql">Data &amp; SQL Analytics</option>
+                      <option value="data_science_ml">Data Science &amp; ML</option>
+                      <option value="devops_cloud">DevOps &amp; Cloud Infra</option>
+                      <option value="cybersecurity_audit">Cybersecurity &amp; Red Team</option>
+                    </optgroup>
+                    <optgroup label="AI, Agents &amp; Quality">
+                      <option value="agentic">Autonomous Agent &amp; MCP</option>
+                      <option value="meta_prompting">System Meta-Prompting</option>
+                      <option value="qa_debugging">QA, Testing &amp; Debugging</option>
+                      <option value="api_schema_design">API &amp; Schema Contract</option>
+                    </optgroup>
+                    <optgroup label="Business, Product &amp; Ops">
+                      <option value="business">Business Strategy</option>
+                      <option value="marketing_copywriting">Marketing &amp; Copywriting</option>
+                      <option value="product_management">Product Management &amp; PRD</option>
+                      <option value="finance_analysis">Finance &amp; Modeling</option>
+                      <option value="legal_compliance">Legal &amp; Compliance</option>
+                    </optgroup>
+                    <optgroup label="Research, Education &amp; Creative">
+                      <option value="academic">Academic Research</option>
+                      <option value="education_tutor">Education &amp; Socratic Tutor</option>
+                      <option value="technical_writing">Technical Writing &amp; Docs</option>
+                      <option value="creative_visual">Creative &amp; Visual AI</option>
+                      <option value="content_video">Content &amp; Video Script</option>
+                    </optgroup>
+                  </select>
+                </div>
 
-            <div class="control-cell">
-              <label for="outputFormatMode" class="control-label">Render Mode</label>
-              <select id="outputFormatMode" onchange="syncFormatPills(); compileFinalPrompt()" class="control-select">
-                <option value="markdown">Markdown</option>
-                <option value="xml">XML Tags</option>
-                <option value="plain">Clean Plain Text</option>
-              </select>
-            </div>
-          </div>
+                <div class="control-cell">
+                  <label for="reasoningMode" class="control-label">Gaya Penalaran</label>
+                  <select id="reasoningMode" onchange="handlePersonalizationChange()" class="control-select">
+                    <option value="cot">Step-by-Step CoT</option>
+                    <option value="first_principles">First Principles</option>
+                    <option value="critic">Self-Reflection</option>
+                    <option value="direct">Direct Execution</option>
+                  </select>
+                </div>
 
-          <!-- Collapsible Personalization & Style Controls -->
-          <details id="personalizationPanel" class="personalization-panel">
-            <summary class="personalization-summary">
-              <span class="personalization-summary-left">
-                <i data-lucide="sliders" class="icon icon--xs icon-indigo"></i>
-                <span>Personalisasi &amp; Gaya Prompt</span>
-              </span>
-              <span class="personalization-summary-right">
-                <span id="personalizationBadge" class="arch-badge arch-badge--indigo">Default</span>
-                <i data-lucide="chevron-down" class="icon icon--xs icon-muted personalization-chevron"></i>
-              </span>
-            </summary>
+                <div class="control-cell">
+                  <label for="promptConciseness" class="control-label">Kepadatan Prompt</label>
+                  <select id="promptConciseness" onchange="handlePersonalizationChange()" class="control-select">
+                    <option value="sharp">Padat &amp; Tajam (Anti-Basa-Basi)</option>
+                    <option value="detailed">Mendalam &amp; Komprehensif</option>
+                  </select>
+                </div>
 
-            <div class="personalization-body">
-              <div class="personalization-grid">
+                <div class="control-cell">
+                  <label for="cliEffortLevel" class="control-label">Kedalaman CLI (--effort)</label>
+                  <select id="cliEffortLevel" onchange="handlePersonalizationChange()" class="control-select">
+                    <option value="medium" selected>Seimbang (Rekomendasi)</option>
+                    <option value="high">Mendalam &amp; Sangat Personal</option>
+                    <option value="low">Cepat (Ringkas)</option>
+                  </select>
+                </div>
+
                 <div class="control-cell">
                   <label for="customAudience" class="control-label">Target Audiens</label>
                   <input
                     id="customAudience"
                     type="text"
-                    placeholder="Contoh: Engineer senior, klien UMKM, pemula..."
+                    placeholder="Misal: engineer senior, klien UMKM..."
                     class="control-input"
                     oninput="handlePersonalizationChange()"
                   />
@@ -556,444 +632,439 @@
                     <option value="socratic_mentor">Sokratik &amp; Membimbing</option>
                   </select>
                 </div>
-
-                <div class="control-cell">
-                  <label for="cliEffortLevel" class="control-label">Kedalaman CLI (--effort)</label>
-                  <select id="cliEffortLevel" onchange="handlePersonalizationChange()" class="control-select">
-                    <option value="medium" selected>Seimbang (Rekomendasi)</option>
-                    <option value="high">Mendalam &amp; Sangat Personal</option>
-                    <option value="low">Cepat (Ringkas)</option>
-                  </select>
-                </div>
               </div>
 
-              <div class="personalization-fields">
+              <div class="advanced-stack">
                 <div class="control-cell">
                   <label for="userProfileInput" class="control-label">Profil &amp; Preferensi Personal</label>
                   <textarea
                     id="userProfileInput"
                     rows="2"
-                    placeholder="Ceritakan konteks/gaya Anda (mis: Saya praktisi QS/Sains Data, suka penjelasan pakai analogi dulu, tanpa basa-basi, pakai istilah praktis)..."
+                    placeholder="Contoh: Praktisi backend/data, suka langkah praktis tanpa basa-basi..."
                     class="personalization-textarea"
                     oninput="handlePersonalizationChange()"
                   ></textarea>
                 </div>
 
                 <div class="control-cell">
-                  <label for="customConstraintsInput" class="control-label">Batasan Khusus Tambahan</label>
+                  <label for="customConstraintsInput" class="control-label">Batasan Khusus (Opsional)</label>
                   <input
                     id="customConstraintsInput"
                     type="text"
-                    placeholder="Contoh: Maks 300 kata, sertakan contoh nyata, dilarang pakai jargon marketing..."
+                    placeholder="Contoh: Maks 300 kata, sertakan contoh nyata, tanpa library berat..."
                     class="control-input"
                     oninput="handlePersonalizationChange()"
                   />
                 </div>
-              </div>
 
-              <div class="personalization-footer">
-                <span class="personalization-hint">Pengaturan ini tersimpan otomatis dan disuntikkan ke setiap prompt yang diracik.</span>
-                <button type="button" onclick="resetPersonalization()" class="text-link-btn">Reset Personalisasi</button>
+                <!-- Smart Ambiguity & Context Suggestion Chips (Inside Pengaturan Lanjutan) -->
+                <div class="advanced-chips-box">
+                  <div class="control-label">Saran Konteks Cepat</div>
+                  <div id="ambiguityChipsContainer" class="chip-strip"></div>
+                </div>
               </div>
             </div>
-          </details>
 
-          <!-- Density Selector & Primary Generate CTA -->
-          <div class="action-bar">
-            <div class="density-control">
-              <i data-lucide="sliders-horizontal" class="icon icon--sm icon-muted"></i>
-              <label for="promptConciseness" class="density-label">Kepadatan:</label>
-              <select id="promptConciseness" onchange="compileFinalPrompt()" class="control-select">
-                <option value="sharp">Padat &amp; Tajam (Anti-Basa-Basi)</option>
-                <option value="detailed">Mendalam &amp; Komprehensif</option>
-              </select>
-            </div>
-
+            <!-- PRIMARY CTA: ALWAYS VISIBLE DIRECTLY BELOW CORE ROW WITHOUT SCROLLING -->
             <button
               id="btnGenerate"
               type="button"
               onclick="generateMasterPrompt()"
-              class="btn btn-primary"
+              class="btn btn-primary btn-generate-full"
             >
-              <i data-lucide="sparkles" id="btnGenerateIcon" class="icon icon--sm"></i>
-              <span id="btnGenerateText">Racik Master Prompt</span>
-              <kbd class="keycap">Ctrl+↵</kbd>
+              <i data-lucide="zap" id="btnGenerateIcon" class="icon icon--sm"></i>
+              <span id="btnGenerateText">Racik Prompt</span>
+              <kbd class="keycap keycap--on-accent">Ctrl+Enter</kbd>
             </button>
-          </div>
-        </section>
-
-        <!-- Panel 2: 5-Pillar Architectural Editor -->
-        <section class="studio-panel" aria-label="Editor Arsitektur 5 Pilar">
-          <div class="panel-header panel-header--divided">
-            <div class="panel-title-group">
-              <span class="panel-icon-badge panel-icon-badge--emerald">
-                <i data-lucide="sliders" class="icon icon--sm"></i>
-              </span>
-              <div>
-                <h2 class="panel-title">2. Editor Arsitektur 5 Pilar</h2>
-                <p class="panel-subtitle">Kompilasi real-time ke Master Prompt. Kunci pilar agar tidak tertimpa.</p>
-              </div>
-            </div>
-            <button type="button" onclick="resetBlocks()" class="text-link-btn" title="Kosongkan seluruh blok 5 pilar">
-              <i data-lucide="rotate-ccw" class="icon icon--xs"></i>
-              <span>Reset</span>
-            </button>
-          </div>
-
-          <div class="pillar-stack">
-            <!-- Pillar 1: Role & Persona -->
-            <div id="cardPillarRole" class="pillar-card pillar-role">
-              <div class="pillar-header">
-                <label for="blockRole" class="pillar-label pillar-label--role">
-                  <i data-lucide="user-check" class="icon icon--sm"></i>
-                  <span>Pilar 1: Peran &amp; Otoritas Domain</span>
-                  <span id="badgeLockRole" class="lock-badge hidden">TERKUNCI</span>
-                </label>
-                <div class="pillar-actions">
-                  <span class="pillar-tag">Persona</span>
-                  <button type="button" id="btnRegenRole" onclick="regenerateSinglePillar('role')" class="pillar-action-btn" title="Racik ulang hanya pilar ini" aria-label="Racik ulang pilar Peran dan Persona">
-                    <i data-lucide="refresh-cw" class="icon icon--xs"></i>
-                  </button>
-                  <button type="button" id="btnLockRole" onclick="togglePillarLock('role')" class="pillar-action-btn" title="Kunci pilar agar tidak tertimpa saat racik" aria-label="Kunci pilar Peran dan Persona" aria-pressed="false">
-                    <i data-lucide="unlock" id="iconLockRole" class="icon icon--xs"></i>
-                  </button>
-                </div>
-              </div>
-              <textarea
-                id="blockRole"
-                rows="2"
-                oninput="scheduleCompileFinalPrompt()"
-                placeholder="Tetapkan identitas pakar, kualifikasi senior, dan standar mental model..."
-                class="pillar-textarea"
-              ></textarea>
-            </div>
-
-            <!-- Pillar 2: Context & Objective -->
-            <div id="cardPillarContext" class="pillar-card pillar-context">
-              <div class="pillar-header">
-                <label for="blockContext" class="pillar-label pillar-label--context">
-                  <i data-lucide="compass" class="icon icon--sm"></i>
-                  <span>Pilar 2: Konteks &amp; Objektif</span>
-                  <span id="badgeLockContext" class="lock-badge hidden">TERKUNCI</span>
-                </label>
-                <div class="pillar-actions">
-                  <span class="pillar-tag">Mission</span>
-                  <button type="button" id="btnRegenContext" onclick="regenerateSinglePillar('context')" class="pillar-action-btn" title="Racik ulang hanya pilar ini" aria-label="Racik ulang pilar Konteks dan Objektif">
-                    <i data-lucide="refresh-cw" class="icon icon--xs"></i>
-                  </button>
-                  <button type="button" id="btnLockContext" onclick="togglePillarLock('context')" class="pillar-action-btn" title="Kunci pilar agar tidak tertimpa saat racik" aria-label="Kunci pilar Konteks dan Objektif" aria-pressed="false">
-                    <i data-lucide="unlock" id="iconLockContext" class="icon icon--xs"></i>
-                  </button>
-                </div>
-              </div>
-              <textarea
-                id="blockContext"
-                rows="2"
-                oninput="scheduleCompileFinalPrompt()"
-                placeholder="Rumuskan latar belakang masalah, sasaran utama, dan dampak terukur..."
-                class="pillar-textarea"
-              ></textarea>
-            </div>
-
-            <!-- Pillar 3: Step-by-Step Instructions -->
-            <div id="cardPillarInstructions" class="pillar-card pillar-instructions">
-              <div class="pillar-header">
-                <label for="blockInstructions" class="pillar-label pillar-label--instructions">
-                  <i data-lucide="list-ordered" class="icon icon--sm"></i>
-                  <span>Pilar 3: Langkah Kerja Terstruktur</span>
-                  <span id="badgeLockInstructions" class="lock-badge hidden">TERKUNCI</span>
-                </label>
-                <div class="pillar-actions">
-                  <span class="pillar-tag">Workflow</span>
-                  <button type="button" id="btnRegenInstructions" onclick="regenerateSinglePillar('instructions')" class="pillar-action-btn" title="Racik ulang hanya pilar ini" aria-label="Racik ulang pilar Langkah Kerja">
-                    <i data-lucide="refresh-cw" class="icon icon--xs"></i>
-                  </button>
-                  <button type="button" id="btnLockInstructions" onclick="togglePillarLock('instructions')" class="pillar-action-btn" title="Kunci pilar agar tidak tertimpa saat racik" aria-label="Kunci pilar Langkah Kerja" aria-pressed="false">
-                    <i data-lucide="unlock" id="iconLockInstructions" class="icon icon--xs"></i>
-                  </button>
-                </div>
-              </div>
-              <textarea
-                id="blockInstructions"
-                rows="4"
-                oninput="scheduleCompileFinalPrompt()"
-                placeholder="1. Analisis kebutuhan...&#10;2. Rancang arsitektur...&#10;3. Implementasi &amp; verifikasi..."
-                class="pillar-textarea"
-              ></textarea>
-            </div>
-
-            <!-- Pillar 4: Negative Constraints & Guardrails -->
-            <div id="cardPillarConstraints" class="pillar-card pillar-constraints">
-              <div class="pillar-header">
-                <label for="blockConstraints" class="pillar-label pillar-label--constraints">
-                  <i data-lucide="shield-alert" class="icon icon--sm"></i>
-                  <span>Pilar 4: Batasan &amp; Guardrails</span>
-                  <span id="badgeLockConstraints" class="lock-badge hidden">TERKUNCI</span>
-                </label>
-                <div class="pillar-actions">
-                  <span class="pillar-tag">Guardrails</span>
-                  <button type="button" id="btnRegenConstraints" onclick="regenerateSinglePillar('constraints')" class="pillar-action-btn" title="Racik ulang hanya pilar ini" aria-label="Racik ulang pilar Batasan dan Guardrails">
-                    <i data-lucide="refresh-cw" class="icon icon--xs"></i>
-                  </button>
-                  <button type="button" id="btnLockConstraints" onclick="togglePillarLock('constraints')" class="pillar-action-btn" title="Kunci pilar agar tidak tertimpa saat racik" aria-label="Kunci pilar Batasan dan Guardrails" aria-pressed="false">
-                    <i data-lucide="unlock" id="iconLockConstraints" class="icon icon--xs"></i>
-                  </button>
-                </div>
-              </div>
-              <textarea
-                id="blockConstraints"
-                rows="3"
-                oninput="scheduleCompileFinalPrompt()"
-                placeholder="- Dilarang menggunakan kalimat pembuka generik...&#10;- Dilarang memotong kode dengan placeholder..."
-                class="pillar-textarea"
-              ></textarea>
-            </div>
-
-            <!-- Pillar 5: Output Schema & Verification -->
-            <div id="cardPillarOutput" class="pillar-card pillar-output">
-              <div class="pillar-header">
-                <label for="blockOutput" class="pillar-label pillar-label--output">
-                  <i data-lucide="check-square" class="icon icon--sm"></i>
-                  <span>Pilar 5: Format Output &amp; Verifikasi</span>
-                  <span id="badgeLockOutput" class="lock-badge hidden">TERKUNCI</span>
-                </label>
-                <div class="pillar-actions">
-                  <span class="pillar-tag">Deliverables</span>
-                  <button type="button" id="btnRegenOutput" onclick="regenerateSinglePillar('output')" class="pillar-action-btn" title="Racik ulang hanya pilar ini" aria-label="Racik ulang pilar Format Output">
-                    <i data-lucide="refresh-cw" class="icon icon--xs"></i>
-                  </button>
-                  <button type="button" id="btnLockOutput" onclick="togglePillarLock('output')" class="pillar-action-btn" title="Kunci pilar agar tidak tertimpa saat racik" aria-label="Kunci pilar Format Output" aria-pressed="false">
-                    <i data-lucide="unlock" id="iconLockOutput" class="icon icon--xs"></i>
-                  </button>
-                </div>
-              </div>
-              <textarea
-                id="blockOutput"
-                rows="3"
-                oninput="scheduleCompileFinalPrompt()"
-                placeholder="Spesifikasi struktur deliverables, tabel, blok kode, dan daftar cek kualitas..."
-                class="pillar-textarea"
-              ></textarea>
-            </div>
           </div>
         </section>
       </main>
 
       <!-- ====================================================================
-           ZONE 3: RIGHT OUTPUT & SANDBOX PANE
+           RIGHT COLUMN (55%): MARKDOWN READER OUTPUT & 5-PILLAR EDITOR
            ==================================================================== -->
-      <section class="pane-output" aria-label="Hasil Master Prompt dan Sandbox Pengujian">
+      <section class="pane-output" aria-label="Hasil Master Prompt dan Editor 5 Pilar">
+        <div class="studio-card studio-card--output">
 
-        <!-- Live Compiled Master Prompt Studio Panel -->
-        <div class="studio-panel">
-          <div class="panel-header panel-header--divided">
-            <div class="panel-title-group panel-title-group--wrap">
-              <span id="statusDot" class="status-dot" style="background-color: var(--emerald);"></span>
-              <h2 class="panel-title">Master Prompt Siap Pakai</h2>
-              <span id="qualityBadge" class="quality-badge">Skor Kualitas: 0%</span>
-              <span id="activeArchBadge" class="arch-badge arch-badge--indigo" title="Arsitektur prompt yang sedang aktif">Standard 5-Pillar</span>
+          <!-- 1-ROW CLEAN OUTPUT HEADER -->
+          <div class="output-header">
+            <div class="output-header-left">
+              <span id="statusDot" class="status-dot status-dot--ready" aria-hidden="true"></span>
+              <span id="activeArchBadge" class="pill pill--cyan" title="Target AI aktif">Universal</span>
+              <span id="outputSourceBadge" class="pill pill--emerald">Siap</span>
             </div>
 
-            <div class="output-top-controls">
-              <!-- Format Switcher Pills -->
-              <div class="segmented-group" role="group" aria-label="Pilih Format Render">
-                <button type="button" id="pillFormatMarkdown" onclick="setOutputFormatMode('markdown')" class="format-pill active-format">Markdown</button>
+            <div class="output-header-right">
+              <!-- Hidden single source of truth for formatMode (zero duplicate UI select!) -->
+              <input type="hidden" id="outputFormatMode" value="markdown" />
+
+              <!-- Format Switcher (ONLY HERE: MD / XML / Teks) -->
+              <div class="segmented-group" role="group" aria-label="Format Output">
+                <button type="button" id="pillFormatMarkdown" onclick="setOutputFormatMode('markdown')" class="format-pill active-format">MD</button>
                 <button type="button" id="pillFormatXml" onclick="setOutputFormatMode('xml')" class="format-pill">XML</button>
-                <button type="button" id="pillFormatPlain" onclick="setOutputFormatMode('plain')" class="format-pill">Plain</button>
+                <button type="button" id="pillFormatPlain" onclick="setOutputFormatMode('plain')" class="format-pill">Teks</button>
               </div>
 
-              <!-- Clean vs Breakdown Tabs -->
-              <div class="segmented-group" role="tablist" aria-label="Mode Tampilan Prompt">
+              <!-- View Switcher: Hasil vs 5 Pilar -->
+              <div class="segmented-group" role="tablist" aria-label="Mode Tampilan Output">
                 <button type="button" id="tabCleanView" role="tab" aria-selected="true" onclick="switchOutputView('clean')" class="view-tab is-active">
-                  Clean
+                  Hasil
                 </button>
                 <button type="button" id="tabAnnotatedView" role="tab" aria-selected="false" onclick="switchOutputView('annotated')" class="view-tab">
-                  Breakdown
+                  5 Pilar
                 </button>
               </div>
 
-              <!-- Focus / Expand Output Toggle -->
-              <button
-                type="button"
-                id="btnExpandOutput"
-                onclick="toggleOutputExpand()"
-                class="btn btn-expand-output"
-                aria-pressed="false"
-                title="Perluas Panel Output (Alt+F)"
-              >
-                <i data-lucide="maximize-2" id="iconExpandOutput" class="icon icon--xs"></i>
-                <span id="labelExpandOutput">Perluas</span>
-              </button>
+              <!-- Primary CTA & Secondary Overflow Menu (Kept Together on Narrow Screens) -->
+              <div class="output-cta-group">
+                <button
+                  type="button"
+                  id="btnCopyPrompt"
+                  onclick="copyMasterPrompt()"
+                  class="btn btn-emerald"
+                  aria-label="Salin Master Prompt ke Clipboard"
+                  title="Salin Master Prompt (Ctrl+Shift+C)"
+                >
+                  <i data-lucide="copy" id="btnCopyIcon" class="icon icon--sm"></i>
+                  <span id="btnCopyLabel">Salin</span>
+                </button>
+
+                <!-- Compact Secondary Actions Overflow Menu -->
+                <div class="popover-anchor" id="platformDropdownContainer">
+                <button
+                  type="button"
+                  id="btnOutputMoreMenu"
+                  onclick="toggleOutputMoreMenu(event)"
+                  class="icon-btn icon-btn--compact"
+                  title="Aksi Lainnya (Simpan, .MD, Buka di AI, Uji AI, Perluas)"
+                  aria-label="Aksi Lainnya"
+                  aria-haspopup="true"
+                  aria-expanded="false"
+                  aria-controls="outputMoreMenu"
+                >
+                  <i data-lucide="more-vertical" class="icon icon--sm"></i>
+                </button>
+
+                <div id="outputMoreMenu" class="studio-popover studio-popover--menu hidden" role="menu">
+                  <button type="button" role="menuitem" onclick="saveCurrentToHistory(); closeAllPopovers();" class="menu-item">
+                    <i data-lucide="bookmark-plus" class="icon icon--sm icon-indigo"></i>
+                    <span>Simpan ke Riwayat</span>
+                  </button>
+                  <button type="button" role="menuitem" onclick="downloadPromptMarkdown(); closeAllPopovers();" class="menu-item">
+                    <i data-lucide="download" class="icon icon--sm icon-cyan"></i>
+                    <span>Unduh sebagai .MD</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    id="btnExpandOutput"
+                    onclick="toggleOutputExpand(); closeAllPopovers();"
+                    aria-pressed="false"
+                    class="menu-item"
+                  >
+                    <i data-lucide="maximize-2" id="iconExpandOutput" class="icon icon--sm icon-muted"></i>
+                    <span id="labelExpandOutput">Perluas Panel Output</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    id="btnTestPrompt"
+                    onclick="testPromptWithAI(); closeAllPopovers();"
+                    class="menu-item menu-item--accent"
+                  >
+                    <i data-lucide="play" class="icon icon--sm"></i>
+                    <span>Uji Langsung di AI</span>
+                  </button>
+
+                  <div class="menu-divider" role="separator"></div>
+                  <div class="menu-section-label">Salin &amp; Buka di AI</div>
+                  <div id="platformMenu" class="menu-platform-group">
+                    <button type="button" role="menuitem" onclick="openInPlatform('chatgpt'); closeAllPopovers();" class="menu-item">
+                      <span>ChatGPT</span>
+                      <i data-lucide="external-link" class="icon icon--xs icon-muted"></i>
+                    </button>
+                    <button type="button" role="menuitem" onclick="openInPlatform('claude'); closeAllPopovers();" class="menu-item">
+                      <span>Claude.ai</span>
+                      <i data-lucide="external-link" class="icon icon--xs icon-muted"></i>
+                    </button>
+                    <button type="button" role="menuitem" onclick="openInPlatform('gemini'); closeAllPopovers();" class="menu-item">
+                      <span>Google Gemini</span>
+                      <i data-lucide="external-link" class="icon icon--xs icon-muted"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              </div>
             </div>
           </div>
 
-          <!-- Quality Progress Meter & Diagnostics -->
+          <!-- Ultra-Slim 2px Quality Progress Track -->
           <div class="quality-track" aria-hidden="true">
             <div id="qualityBar" class="quality-bar quality-bar--high"></div>
           </div>
-          <div id="qualityDiagnostics" class="chip-strip" style="margin-top: 0;"></div>
 
-          <!-- Telemetry & Action Toolbar -->
-          <div class="output-toolbar">
-            <div class="telemetry-strip">
-              <span id="wordCountBadge">0 kata</span>
-              <span aria-hidden="true">&bull;</span>
-              <span id="tokenEstimateBadge">~0 token</span>
-            </div>
-
-            <div class="toolbar-actions">
-              <button
-                type="button"
-                id="btnCopyPrompt"
-                onclick="copyMasterPrompt()"
-                class="btn btn-emerald"
-                aria-label="Salin Master Prompt ke Clipboard"
-                title="Salin Master Prompt (Ctrl+Shift+C)"
-              >
-                <i data-lucide="copy" id="btnCopyIcon" class="icon icon--sm"></i>
-                <span id="btnCopyLabel">Salin</span>
-              </button>
-
-              <!-- Platform Launcher Dropdown -->
-              <div class="dropdown-wrap" id="platformDropdownContainer">
-                <button
-                  type="button"
-                  id="btnPlatformDropdown"
-                  popovertarget="platformMenu"
-                  class="btn"
-                  title="Salin dan buka langsung di platform AI"
-                >
-                  <span>Buka di AI</span>
-                  <i data-lucide="chevron-down" class="icon icon--xs icon-muted"></i>
+          <!-- ================================================================
+               TAB 1: HASIL (Formatted Markdown Reader + Raw Edit Toggle)
+               ================================================================ -->
+          <div id="cleanViewContainer" class="output-body">
+            <!-- Subtle Floating Reader / Edit Mentah Sub-Toggle -->
+            <div class="reader-subbar">
+              <span id="readerModeCaption" class="reader-caption">
+                <i data-lucide="book-open-text" class="icon icon--xs icon-indigo"></i>
+                <span>Mode Baca Markdown</span>
+              </span>
+              <div class="segmented-group segmented-group--xs" role="group" aria-label="Mode Pratinjau Teks">
+                <button type="button" id="btnPreviewMode" onclick="setOutputPreviewMode('preview')" class="seg-btn seg-btn--xs is-active">
+                  Pratinjau
                 </button>
-                <div id="platformMenu" popover="auto" class="dropdown-menu">
-                  <button type="button" onclick="openInPlatform('chatgpt')" class="dropdown-item">
-                    <span>ChatGPT</span>
-                    <i data-lucide="external-link" class="icon icon--xs icon-muted"></i>
-                  </button>
-                  <button type="button" onclick="openInPlatform('claude')" class="dropdown-item">
-                    <span>Claude.ai</span>
-                    <i data-lucide="external-link" class="icon icon--xs icon-muted"></i>
-                  </button>
-                  <button type="button" onclick="openInPlatform('gemini')" class="dropdown-item">
-                    <span>Google Gemini</span>
-                    <i data-lucide="external-link" class="icon icon--xs icon-muted"></i>
-                  </button>
-                </div>
+                <button type="button" id="btnRawEditMode" onclick="setOutputPreviewMode('raw')" class="seg-btn seg-btn--xs">
+                  Edit Mentah
+                </button>
               </div>
-
-              <button type="button" onclick="saveCurrentToHistory()" class="btn" title="Simpan ke riwayat lokal">
-                <i data-lucide="bookmark-plus" class="icon icon--sm icon-indigo"></i>
-                <span>Simpan</span>
-              </button>
-
-              <button type="button" onclick="downloadPromptMarkdown()" class="btn" title="Ekspor sebagai berkas .md">
-                <i data-lucide="download" class="icon icon--sm icon-cyan"></i>
-                <span>.MD</span>
-              </button>
-
-              <button
-                type="button"
-                onclick="testPromptWithAI()"
-                id="btnTestPrompt"
-                class="btn btn-accent-soft"
-                title="Uji eksekusi Master Prompt secara langsung (Ctrl+Shift+T)"
-              >
-                <i data-lucide="play" class="icon icon--sm"></i>
-                <span>Uji AI</span>
-              </button>
             </div>
-          </div>
 
-          <!-- View 1: Clean Compiled Code Surface -->
-          <div id="cleanViewContainer">
-            <label for="finalPromptOutput" class="sr-only">Kompilasi Master Prompt</label>
+            <!-- Safe Zero-Dep Formatted Markdown Reader Surface -->
+            <article
+              id="finalPromptPreview"
+              class="md-reader"
+              aria-label="Pratinjau Master Prompt Terformat"
+              aria-live="polite"
+            >
+              <div class="md-empty-state">
+                <i data-lucide="sparkles" class="icon icon--lg icon-indigo"></i>
+                <p class="md-empty-title">Hasil prompt siap pakai akan tampil di sini</p>
+                <p class="md-empty-desc">Tulis ide singkat di kolom kiri lalu klik <strong>Racik Prompt</strong> atau tekan <kbd class="keycap">Ctrl+Enter</kbd>.</p>
+              </div>
+            </article>
+
+            <!-- Canonical Raw Textarea (Hidden in Preview Mode, Always Source of Truth) -->
+            <label for="finalPromptOutput" class="sr-only">Teks Mentah Master Prompt</label>
             <textarea
               id="finalPromptOutput"
               rows="18"
-              placeholder="Master Prompt yang telah dikompilasi akan tampil di sini..."
-              class="code-textarea"
+              spellcheck="false"
+              placeholder="Master Prompt mentah (Markdown / XML / Teks) akan tampil di sini..."
+              oninput="handleRawOutputManualEdit()"
+              class="code-textarea hidden"
             ></textarea>
           </div>
 
-          <!-- View 2: Annotated 5-Pillar Breakdown -->
-          <div id="annotatedViewContainer" class="annotated-stack hidden">
-            <div class="annotated-card pillar-role">
-              <div class="annotated-heading pillar-label--role">1. Peran &amp; Otoritas Pakar</div>
-              <p id="annotRole" class="annotated-body">-</p>
+          <!-- ================================================================
+               TAB 2: EDITOR 5 PILAR (Interactive + Pillar Lock + Per-Pillar Regen)
+               ================================================================ -->
+          <div id="annotatedViewContainer" class="pillars-pane hidden">
+            <div class="pillars-toolbar">
+              <span class="pillars-toolbar-hint">Edit pilar secara langsung — hasil prompt di tab <strong>Hasil</strong> otomatis tersinkronisasi.</span>
+              <button type="button" onclick="resetBlocks()" class="ghost-btn ghost-btn--danger" title="Kosongkan seluruh blok 5 pilar">
+                <i data-lucide="rotate-ccw" class="icon icon--xs"></i>
+                <span>Reset 5 Pilar</span>
+              </button>
             </div>
-            <div class="annotated-card pillar-context">
-              <div class="annotated-heading pillar-label--context">2. Konteks &amp; Objektif</div>
-              <p id="annotContext" class="annotated-body">-</p>
-            </div>
-            <div class="annotated-card pillar-instructions">
-              <div class="annotated-heading pillar-label--instructions">3. Langkah Kerja Terstruktur</div>
-              <p id="annotInstructions" class="annotated-body">-</p>
-            </div>
-            <div class="annotated-card pillar-constraints">
-              <div class="annotated-heading pillar-label--constraints">4. Batasan &amp; Guardrails</div>
-              <p id="annotConstraints" class="annotated-body">-</p>
-            </div>
-            <div class="annotated-card pillar-output">
-              <div class="annotated-heading pillar-label--output">5. Format Output &amp; Verifikasi</div>
-              <p id="annotOutput" class="annotated-body">-</p>
+
+            <div class="pillar-stack">
+              <!-- Pillar 1: Role & Persona -->
+              <div id="cardPillarRole" class="pillar-card pillar-role">
+                <div class="pillar-header">
+                  <label for="blockRole" class="pillar-label pillar-label--role">
+                    <i data-lucide="user-check" class="icon icon--sm"></i>
+                    <span>1. Peran &amp; Keahlian</span>
+                    <span id="badgeLockRole" class="lock-badge hidden">TERKUNCI</span>
+                  </label>
+                  <div class="pillar-actions">
+                    <button type="button" id="btnRegenRole" onclick="regenerateSinglePillar('role')" class="pillar-action-btn" title="Racik ulang hanya pilar ini" aria-label="Racik ulang pilar Peran dan Keahlian">
+                      <i data-lucide="refresh-cw" class="icon icon--xs"></i>
+                    </button>
+                    <button type="button" id="btnLockRole" onclick="togglePillarLock('role')" class="pillar-action-btn" title="Kunci pilar agar tidak tertimpa" aria-label="Kunci pilar Peran dan Keahlian" aria-pressed="false">
+                      <i data-lucide="unlock" id="iconLockRole" class="icon icon--xs"></i>
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  id="blockRole"
+                  rows="2"
+                  oninput="scheduleCompileFinalPrompt(event)"
+                  placeholder="Tetapkan identitas pakar, kualifikasi senior, dan standar mental model..."
+                  class="pillar-textarea"
+                ></textarea>
+              </div>
+
+              <!-- Pillar 2: Context & Objective -->
+              <div id="cardPillarContext" class="pillar-card pillar-context">
+                <div class="pillar-header">
+                  <label for="blockContext" class="pillar-label pillar-label--context">
+                    <i data-lucide="compass" class="icon icon--sm"></i>
+                    <span>2. Konteks &amp; Tujuan</span>
+                    <span id="badgeLockContext" class="lock-badge hidden">TERKUNCI</span>
+                  </label>
+                  <div class="pillar-actions">
+                    <button type="button" id="btnRegenContext" onclick="regenerateSinglePillar('context')" class="pillar-action-btn" title="Racik ulang hanya pilar ini" aria-label="Racik ulang pilar Konteks dan Tujuan">
+                      <i data-lucide="refresh-cw" class="icon icon--xs"></i>
+                    </button>
+                    <button type="button" id="btnLockContext" onclick="togglePillarLock('context')" class="pillar-action-btn" title="Kunci pilar agar tidak tertimpa" aria-label="Kunci pilar Konteks dan Tujuan" aria-pressed="false">
+                      <i data-lucide="unlock" id="iconLockContext" class="icon icon--xs"></i>
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  id="blockContext"
+                  rows="2"
+                  oninput="scheduleCompileFinalPrompt(event)"
+                  placeholder="Rumuskan latar belakang masalah, audiens, dan sasaran utama..."
+                  class="pillar-textarea"
+                ></textarea>
+              </div>
+
+              <!-- Pillar 3: Step-by-Step Instructions -->
+              <div id="cardPillarInstructions" class="pillar-card pillar-instructions">
+                <div class="pillar-header">
+                  <label for="blockInstructions" class="pillar-label pillar-label--instructions">
+                    <i data-lucide="list-ordered" class="icon icon--sm"></i>
+                    <span>3. Langkah Kerja</span>
+                    <span id="badgeLockInstructions" class="lock-badge hidden">TERKUNCI</span>
+                  </label>
+                  <div class="pillar-actions">
+                    <button type="button" id="btnRegenInstructions" onclick="regenerateSinglePillar('instructions')" class="pillar-action-btn" title="Racik ulang hanya pilar ini" aria-label="Racik ulang pilar Langkah Kerja">
+                      <i data-lucide="refresh-cw" class="icon icon--xs"></i>
+                    </button>
+                    <button type="button" id="btnLockInstructions" onclick="togglePillarLock('instructions')" class="pillar-action-btn" title="Kunci pilar agar tidak tertimpa" aria-label="Kunci pilar Langkah Kerja" aria-pressed="false">
+                      <i data-lucide="unlock" id="iconLockInstructions" class="icon icon--xs"></i>
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  id="blockInstructions"
+                  rows="4"
+                  oninput="scheduleCompileFinalPrompt(event)"
+                  placeholder="1. Analisis kebutuhan...&#10;2. Rancang arsitektur...&#10;3. Implementasi &amp; verifikasi..."
+                  class="pillar-textarea"
+                ></textarea>
+              </div>
+
+              <!-- Pillar 4: Negative Constraints & Guardrails -->
+              <div id="cardPillarConstraints" class="pillar-card pillar-constraints">
+                <div class="pillar-header">
+                  <label for="blockConstraints" class="pillar-label pillar-label--constraints">
+                    <i data-lucide="shield-alert" class="icon icon--sm"></i>
+                    <span>4. Batasan &amp; Guardrails</span>
+                    <span id="badgeLockConstraints" class="lock-badge hidden">TERKUNCI</span>
+                  </label>
+                  <div class="pillar-actions">
+                    <button type="button" id="btnRegenConstraints" onclick="regenerateSinglePillar('constraints')" class="pillar-action-btn" title="Racik ulang hanya pilar ini" aria-label="Racik ulang pilar Batasan dan Guardrails">
+                      <i data-lucide="refresh-cw" class="icon icon--xs"></i>
+                    </button>
+                    <button type="button" id="btnLockConstraints" onclick="togglePillarLock('constraints')" class="pillar-action-btn" title="Kunci pilar agar tidak tertimpa" aria-label="Kunci pilar Batasan dan Guardrails" aria-pressed="false">
+                      <i data-lucide="unlock" id="iconLockConstraints" class="icon icon--xs"></i>
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  id="blockConstraints"
+                  rows="3"
+                  oninput="scheduleCompileFinalPrompt(event)"
+                  placeholder="- Dilarang menggunakan kalimat pembuka generik...&#10;- Dilarang memotong kode dengan placeholder..."
+                  class="pillar-textarea"
+                ></textarea>
+              </div>
+
+              <!-- Pillar 5: Output Schema & Verification -->
+              <div id="cardPillarOutput" class="pillar-card pillar-output">
+                <div class="pillar-header">
+                  <label for="blockOutput" class="pillar-label pillar-label--output">
+                    <i data-lucide="check-square" class="icon icon--sm"></i>
+                    <span>5. Format Output &amp; Verifikasi</span>
+                    <span id="badgeLockOutput" class="lock-badge hidden">TERKUNCI</span>
+                  </label>
+                  <div class="pillar-actions">
+                    <button type="button" id="btnRegenOutput" onclick="regenerateSinglePillar('output')" class="pillar-action-btn" title="Racik ulang hanya pilar ini" aria-label="Racik ulang pilar Format Output">
+                      <i data-lucide="refresh-cw" class="icon icon--xs"></i>
+                    </button>
+                    <button type="button" id="btnLockOutput" onclick="togglePillarLock('output')" class="pillar-action-btn" title="Kunci pilar agar tidak tertimpa" aria-label="Kunci pilar Format Output" aria-pressed="false">
+                      <i data-lucide="unlock" id="iconLockOutput" class="icon icon--xs"></i>
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  id="blockOutput"
+                  rows="3"
+                  oninput="scheduleCompileFinalPrompt(event)"
+                  placeholder="Spesifikasi struktur hasil akhir, tabel, blok kode, dan daftar verifikasi..."
+                  class="pillar-textarea"
+                ></textarea>
+              </div>
             </div>
           </div>
 
-          <!-- Engine Telemetry / Optimization Tip Banner -->
+          <!-- Contextual Quality Diagnostics & AI Tips (Only Shown When Active) -->
+          <div id="qualityDiagnostics" class="diagnostics-strip hidden"></div>
           <div id="aiTipsBox" class="tips-banner hidden">
-            <i data-lucide="info" class="icon icon--md icon-indigo" style="margin-top: 1px;"></i>
-            <div id="aiTipsText"></div>
+            <div class="tips-banner-content">
+              <i data-lucide="info" class="icon icon--sm icon-indigo"></i>
+              <div id="aiTipsText"></div>
+            </div>
+            <button type="button" onclick="showAiTip('')" class="icon-btn icon-btn--bare" aria-label="Tutup catatan" title="Tutup catatan">
+              <i data-lucide="x" class="icon icon--xs"></i>
+            </button>
           </div>
-        </div>
 
-        <!-- Integrated Sandbox Execution & Auto-Repair Panel -->
-        <div id="testResultSection" class="studio-panel sandbox-panel hidden">
-          <!-- Dynamic Template Variables Form -->
-          <div id="testVariableForm" class="var-form-box hidden">
-            <div class="var-form-header">
-              <span class="pillar-label pillar-label--role">
-                <i data-lucide="sliders" class="icon icon--xs"></i>
-                <span>Isi Nilai Parameter Template</span>
+          <!-- Integrated Sandbox Execution & Auto-Repair Panel (Shown When Testing AI) -->
+          <div id="testResultSection" class="sandbox-section hidden">
+            <!-- Dynamic Template Variables Form -->
+            <div id="testVariableForm" class="var-form-box hidden">
+              <div class="var-form-header">
+                <span class="pillar-label pillar-label--role">
+                  <i data-lucide="sliders" class="icon icon--xs"></i>
+                  <span>Isi Nilai Parameter Template</span>
+                </span>
+                <span id="testVariableCount">0 variabel</span>
+              </div>
+              <div id="testVariableFields" class="var-form-grid"></div>
+            </div>
+
+            <div class="sandbox-header">
+              <div class="card-header-left">
+                <i data-lucide="terminal-square" class="icon icon--sm icon-emerald"></i>
+                <h3 class="card-title">Hasil Uji Eksekusi AI</h3>
+              </div>
+              <div class="pillar-actions">
+                <button type="button" onclick="copyTestResult()" class="btn-micro">Salin Hasil</button>
+                <button type="button" onclick="closeTestResult()" class="pillar-action-btn" aria-label="Tutup panel hasil uji">
+                  <i data-lucide="x" class="icon icon--xs"></i>
+                </button>
+              </div>
+            </div>
+
+            <pre id="testResultOutput" class="sandbox-output"></pre>
+
+            <div class="repair-bar">
+              <span class="repair-hint">
+                <i data-lucide="sparkles" class="icon icon--xs icon-indigo"></i>
+                <span>Tutup celah output dengan suntikkan guardrail otomatis:</span>
               </span>
-              <span id="testVariableCount">0 variabel</span>
-            </div>
-            <div id="testVariableFields" class="var-form-grid"></div>
-          </div>
-
-          <div class="panel-header panel-header--divided">
-            <div class="panel-title-group">
-              <i data-lucide="terminal-square" class="icon icon--md icon-emerald"></i>
-              <h3 class="panel-title">Hasil Uji Eksekusi AI</h3>
-            </div>
-            <div class="pillar-actions">
-              <button type="button" onclick="copyTestResult()" class="btn-micro">Salin Hasil</button>
-              <button type="button" onclick="closeTestResult()" class="pillar-action-btn" aria-label="Tutup panel hasil uji">
-                <i data-lucide="x" class="icon icon--sm"></i>
+              <button
+                type="button"
+                id="btnAutoRepairPrompt"
+                onclick="autoRepairPromptFromTestResult()"
+                class="btn btn-accent-soft"
+                title="Analisis kekurangan output AI dan otomatis suntikkan guardrail ke Pilar 4"
+              >
+                <i data-lucide="wrench" class="icon icon--sm"></i>
+                <span>Auto-Repair Prompt</span>
               </button>
             </div>
           </div>
 
-          <pre id="testResultOutput" class="sandbox-output"></pre>
-
-          <div class="repair-bar">
-            <span class="repair-hint">
-              <i data-lucide="sparkles" class="icon icon--xs icon-indigo"></i>
-              <span>Evaluasi output untuk menutup celah &amp; memperkuat guardrail:</span>
-            </span>
-            <button
-              type="button"
-              id="btnAutoRepairPrompt"
-              onclick="autoRepairPromptFromTestResult()"
-              class="btn btn-accent-soft"
-              title="Analisis kekurangan output AI dan otomatis suntikkan guardrail ke Pilar 4 (Batasan)"
-            >
-              <i data-lucide="wrench" class="icon icon--sm"></i>
-              <span>Auto-Repair Prompt</span>
-            </button>
+          <!-- SLIM 1-LINE OUTPUT FOOTER -->
+          <div class="output-footer">
+            <div class="footer-telemetry">
+              <span id="qualityBadge" class="quality-badge">Skor: 0%</span>
+              <span aria-hidden="true" class="sep-dot">&bull;</span>
+              <span id="wordCountBadge">0 kata</span>
+              <span aria-hidden="true" class="sep-dot">&bull;</span>
+              <span id="tokenEstimateBadge">~0 token</span>
+            </div>
+            <span id="outputStatusNote" class="footer-status">Siap disalin ke AI tujuan</span>
           </div>
         </div>
-
       </section>
     </div>
   </div>
@@ -1005,8 +1076,8 @@
   </div>
 
   <!-- Offline Self-Contained Icons, Prompt Catalog & Main Application Controller -->
-  <script src="icons.js?v=3.3"></script>
-  <script src="prompt_catalog.js?v=3.3"></script>
-  <script src="app.js?v=3.3"></script>
+  <script src="icons.js?v=4.0"></script>
+  <script src="prompt_catalog.js?v=4.0"></script>
+  <script src="app.js?v=4.0"></script>
 </body>
 </html>

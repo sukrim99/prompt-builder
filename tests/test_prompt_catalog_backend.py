@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
 """
-Comprehensive Unit & API Verification Suite for Prompt Builder Studio v3.3 Backend Catalog & Engine.
+Comprehensive Unit & API Verification Suite for Prompt Builder Studio Backend Catalog & Engine.
 Covers:
-- 4 canonical domain categories, 20 domain presets (with updated v3.3 recommended_arch), legacy alias resolution
-- 27 canonical prompt architectures (14 model_native + 6 strategic_frameworks + 7 advanced_reasoning),
-  distinct Markdown/XML/Plain renderings, malformed input resilience
-- LEGACY_ARCHITECTURE_ALIASES backward compatibility (claude_anthropic, gemini_structured, claude_fable, etc.)
+- 4 canonical domain categories, 20 domain presets (mapped to 8 canonical architectures), legacy preset alias resolution
+- 2 architecture groups ('popular_ai', 'specialized') & 8 curated popular AI architectures
+- 100% parity between prompt_catalog.py and prompt_catalog.js (groups, 8 architectures, 65 legacy aliases, 20 preset mappings)
+- Complete LEGACY_ARCHITECTURE_ALIASES backward compatibility (all removed 19+ legacy IDs & aliases)
+- Localized EN & ID rendering across Markdown/XML/Plain with ZERO cryptic internal codenames/jargon
+- standard_5pillar EN legacy compatibility + crisp ID localized headings
+- Audience & tone propagation via options (append when missing, deduplicate when present, no-op when omitted)
 - Reasoning model CoT auto-stripping across all 5 pillars (openai_reasoning, deepseek_r1 -> cot_stripped=True)
-- Structural invariants for Claude Sonnet 4.6, Opus 4.6, Fable 5.2, Gemini 4 Neon/Carbon/Argon/Hydrogen,
-  Antigravity Agent, OpenAI GPT-5/4.1, OpenAI o3/o4-mini, DeepSeek R1, Local Small LLM, Visual Gen, etc.
-- reasoning_mode handling without breaking legacy standard_5pillar output
+- Model-optimal structural invariants for all 8 architectures
 - Word-boundary entity extraction (0 false positives on assets/results/google/glowing/algorithm/logo)
 - Heuristic invariants (Software Architect, Beauty Copywriter, Indonesian 'DILARANG menggunakan basa-basi')
 - POST /api/generate with target_architecture/architecture/target_arch, legacy aliases, unknown fallback,
-  conditional CLI prompt rules, and all 20 presets
-- Static file security (resolve_safe_static_path allows /prompt_catalog.js, blocks /prompt_catalog.py and /*.json)
-- Telegram bot compatibility with both legacy VALID_PRESETS and 20 canonical IDs
-- PyInstaller spec packaging entries for prompt_catalog.js and prompt_catalog
+  conditional CLI prompt rules for all 8 architectures, and all 20 presets
+- Static file security, Telegram bot compatibility, and PyInstaller spec packaging entries
 """
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -43,103 +43,140 @@ EXPECTED_CATEGORIES = {
     "research_creative": "Research, Education & Creative",
 }
 
+EXPECTED_ARCHITECTURE_GROUPS = {
+    "popular_ai": "Model AI Populer",
+    "specialized": "Spesialis & Kreatif",
+}
+
 EXPECTED_PRESETS = {
     # engineering (6)
     "code_architecture": ("engineering", "coding_agent"),
-    "frontend_ui": ("engineering", "claude_sonnet_4_6"),
-    "data_sql": ("engineering", "data_sql_analytics"),
+    "frontend_ui": ("engineering", "claude_anthropic"),
+    "data_sql": ("engineering", "openai_gpt"),
     "data_science_ml": ("engineering", "openai_reasoning"),
-    "devops_cloud": ("engineering", "risen"),
-    "cybersecurity_audit": ("engineering", "red_team_audit"),
+    "devops_cloud": ("engineering", "standard_5pillar"),
+    "cybersecurity_audit": ("engineering", "claude_anthropic"),
     # ai_agents (4)
-    "agentic": ("ai_agents", "antigravity_agent"),
-    "meta_prompting": ("ai_agents", "claude_opus_4_6"),
-    "qa_debugging": ("ai_agents", "cove_audit"),
-    "api_schema_design": ("ai_agents", "structured_json_api"),
+    "agentic": ("ai_agents", "coding_agent"),
+    "meta_prompting": ("ai_agents", "claude_anthropic"),
+    "qa_debugging": ("ai_agents", "openai_reasoning"),
+    "api_schema_design": ("ai_agents", "openai_gpt"),
     # business_ops (5)
-    "business": ("business_ops", "costar"),
-    "marketing_copywriting": ("business_ops", "costar"),
-    "product_management": ("business_ops", "crispe"),
-    "finance_analysis": ("business_ops", "cove_audit"),
-    "legal_compliance": ("business_ops", "gemini_4_argon"),
+    "business": ("business_ops", "standard_5pillar"),
+    "marketing_copywriting": ("business_ops", "standard_5pillar"),
+    "product_management": ("business_ops", "standard_5pillar"),
+    "finance_analysis": ("business_ops", "openai_reasoning"),
+    "legal_compliance": ("business_ops", "gemini_structured"),
     # research_creative (5)
-    "academic": ("research_creative", "tot_research"),
-    "education_tutor": ("research_creative", "socratic_tutor"),
-    "technical_writing": ("research_creative", "care_framework"),
+    "academic": ("research_creative", "openai_reasoning"),
+    "education_tutor": ("research_creative", "standard_5pillar"),
+    "technical_writing": ("research_creative", "standard_5pillar"),
     "creative_visual": ("research_creative", "visual_gen"),
-    "content_video": ("research_creative", "rtf_compact"),
+    "content_video": ("research_creative", "standard_5pillar"),
 }
 
-# Exact canonical order & metadata for all 27 architectures (14 + 6 + 7)
+# Exact canonical order & metadata for all 8 architectures (6 popular_ai + 2 specialized)
 EXPECTED_ARCHITECTURES = [
-    # model_native (14)
-    ("standard_5pillar", "model_native", "Standard 5-Pillar (Universal)", "Standard 5-Pillar", "standard", "markdown", "5-Pillar", "indigo"),
-    ("claude_sonnet_4_6", "model_native", "Claude Sonnet 4.6 (Precision XML)", "Sonnet 4.6 XML", "xml_thinking", "xml", "Sonnet 4.6", "cyan"),
-    ("claude_opus_4_6", "model_native", "Claude Opus 4.6 (Adaptive Deep Synthesis)", "Opus 4.6 Deep", "adaptive_thinking", "xml", "Opus 4.6", "indigo"),
-    ("claude_fable_5_2", "model_native", "Claude Fable 5.2 (Outcome Ownership & Long-Horizon)", "Fable 5.2 Harness", "autonomous_effort", "xml", "Fable 5.2", "amber"),
-    ("gemini_4_neon", "model_native", "Gemini 4 Neon (Balanced Workhorse)", "Gemini 4 Neon", "standard", "markdown", "Context-First", "cyan"),
-    ("gemini_4_carbon", "model_native", "Gemini 4 Carbon (Frontier Deep Architecture)", "Gemini 4 Carbon", "adaptive_thinking", "markdown", "1M Frontier", "indigo"),
-    ("gemini_4_argon", "model_native", "Gemini 4 Argon (Enterprise Multi-Domain)", "Gemini 4 Argon", "standard", "markdown", "Enterprise", "cyan"),
-    ("gemini_4_hydrogen", "model_native", "Gemini 4 Hydrogen (Fast Imperative Executor)", "Gemini 4 Hydrogen", "none", "markdown", "Fast Executor", "emerald"),
-    ("antigravity_agent", "model_native", "Antigravity Agent (Orchestrator-Executor + MCP)", "Antigravity Agent", "standard", "xml", "Agent Loop", "emerald"),
-    ("openai_gpt", "model_native", "OpenAI GPT-5 / 4.1 (Instructions-First)", "GPT-5 / 4.1", "standard", "markdown", "GPT-5 / 4.1", "indigo"),
-    ("openai_reasoning", "model_native", "OpenAI o3 / o4-mini (CoT-Stripped)", "o3 / o4-mini", "strip_cot", "markdown", "CoT Auto-Stripped", "amber"),
-    ("deepseek_r1", "model_native", "DeepSeek R1 (Zero-Shot Direct User-Turn)", "DeepSeek R1", "strip_cot", "plain", "CoT Auto-Stripped", "amber"),
-    ("coding_agent", "model_native", "Coding Agent (Surgical Diff)", "Coding Agent", "standard", "markdown", "Surgical Diff", "emerald"),
-    ("local_small_llm", "model_native", "Local / Small LLM (7B–14B Compact)", "Local LLM 7B-14B", "none", "plain", "Low-Token", "muted"),
-    # strategic_frameworks (6)
-    ("costar", "strategic_frameworks", None, None, "standard", "markdown", "CO-STAR", "indigo"),
-    ("risen", "strategic_frameworks", None, None, "standard", "markdown", "RISEN", "indigo"),
-    ("crispe", "strategic_frameworks", None, None, "standard", "markdown", "CRISPE", "indigo"),
-    ("care_framework", "strategic_frameworks", None, None, "standard", "markdown", "CARE", "indigo"),
-    ("rtf_compact", "strategic_frameworks", None, None, "none", "plain", "Ultra-Compact", "muted"),
-    ("structured_json_api", "strategic_frameworks", None, None, "none", "markdown", "Schema-Locked", "cyan"),
-    # advanced_reasoning (7)
-    ("react_mcp", "advanced_reasoning", None, None, "standard", "xml", "ReAct Loop", "emerald"),
-    ("tot_research", "advanced_reasoning", None, None, "standard", "markdown", "Multi-Branch", "cyan"),
-    ("cove_audit", "advanced_reasoning", None, None, "standard", "markdown", "4-Stage CoVe", "amber"),
-    ("red_team_audit", "advanced_reasoning", None, None, "standard", "xml", "Red Team", "rose"),
-    ("socratic_tutor", "advanced_reasoning", None, None, "standard", "markdown", "Socratic", "emerald"),
-    ("visual_gen", "advanced_reasoning", None, None, "none", "plain", "Visual Syntax", "cyan"),
-    ("data_sql_analytics", "advanced_reasoning", None, None, "standard", "markdown", "SQL Safe", "emerald"),
+    ("standard_5pillar", "popular_ai", "Universal (Semua AI)", "Universal 5-Pillar", "standard", "markdown", "Universal", "indigo"),
+    ("openai_gpt", "popular_ai", "ChatGPT (GPT-4o / GPT-5)", "ChatGPT", "standard", "markdown", "GPT-4o / 5", "indigo"),
+    ("claude_anthropic", "popular_ai", "Claude (Sonnet & Opus)", "Claude", "xml_thinking", "xml", "Claude", "cyan"),
+    ("gemini_structured", "popular_ai", "Google Gemini (Pro & Flash)", "Google Gemini", "standard", "markdown", "Gemini", "cyan"),
+    ("openai_reasoning", "popular_ai", "OpenAI Reasoning (o1 / o3 / o4-mini)", "OpenAI o1 / o3", "strip_cot", "markdown", "Reasoning", "amber"),
+    ("deepseek_r1", "popular_ai", "DeepSeek R1 (Reasoning)", "DeepSeek R1", "strip_cot", "plain", "Zero-Shot", "amber"),
+    ("coding_agent", "specialized", "Coding Agent (Cursor / Claude Code / Copilot)", "Coding Agent", "standard", "markdown", "Coding", "emerald"),
+    ("visual_gen", "specialized", "Image AI (Midjourney / Flux / Imagen)", "Image AI", "none", "plain", "Visual", "cyan"),
 ]
 
 EXPECTED_ARCH_IDS = [row[0] for row in EXPECTED_ARCHITECTURES]
 
 EXPECTED_LEGACY_ARCH_ALIASES = {
-    "claude_anthropic": "claude_sonnet_4_6",
-    "claude_4": "claude_sonnet_4_6",
-    "claude_sonnet": "claude_sonnet_4_6",
-    "sonnet_4_6": "claude_sonnet_4_6",
-    "claude_opus": "claude_opus_4_6",
-    "opus_4_6": "claude_opus_4_6",
-    "claude_fable": "claude_fable_5_2",
-    "fable_5": "claude_fable_5_2",
-    "fable_5_2": "claude_fable_5_2",
-    "gemini_structured": "gemini_4_neon",
-    "gemini": "gemini_4_neon",
-    "gemini_4": "gemini_4_neon",
-    "gemini_neon": "gemini_4_neon",
-    "neon": "gemini_4_neon",
-    "gemini_2_5": "gemini_4_neon",
-    "gemini_3": "gemini_4_neon",
-    "gemini_carbon": "gemini_4_carbon",
-    "carbon": "gemini_4_carbon",
-    "gemini_argon": "gemini_4_argon",
-    "argon": "gemini_4_argon",
-    "gemini_hydrogen": "gemini_4_hydrogen",
-    "hydrogen": "gemini_4_hydrogen",
+    # -> claude_anthropic
+    "claude": "claude_anthropic",
+    "claude_4": "claude_anthropic",
+    "claude_sonnet": "claude_anthropic",
+    "sonnet_4_6": "claude_anthropic",
+    "claude_sonnet_4_6": "claude_anthropic",
+    "claude_opus": "claude_anthropic",
+    "opus_4_6": "claude_anthropic",
+    "claude_opus_4_6": "claude_anthropic",
+    "claude_fable": "claude_anthropic",
+    "fable_5": "claude_anthropic",
+    "fable_5_2": "claude_anthropic",
+    "claude_fable_5_2": "claude_anthropic",
+    "red_team_audit": "claude_anthropic",
+    # -> gemini_structured
+    "gemini": "gemini_structured",
+    "google_gemini": "gemini_structured",
+    "gemini_4": "gemini_structured",
+    "gemini_neon": "gemini_structured",
+    "neon": "gemini_structured",
+    "gemini_2_5": "gemini_structured",
+    "gemini_3": "gemini_structured",
+    "gemini_4_neon": "gemini_structured",
+    "gemini_carbon": "gemini_structured",
+    "carbon": "gemini_structured",
+    "gemini_4_carbon": "gemini_structured",
+    "gemini_argon": "gemini_structured",
+    "argon": "gemini_structured",
+    "gemini_4_argon": "gemini_structured",
+    "gemini_hydrogen": "gemini_structured",
+    "hydrogen": "gemini_structured",
+    "gemini_4_hydrogen": "gemini_structured",
+    # -> openai_gpt
+    "chatgpt": "openai_gpt",
+    "gpt": "openai_gpt",
+    "gpt_4o": "openai_gpt",
+    "gpt4o": "openai_gpt",
     "gpt_5": "openai_gpt",
     "gpt5": "openai_gpt",
     "gpt_4_1": "openai_gpt",
     "openai_gpt5": "openai_gpt",
+    "structured_json_api": "openai_gpt",
+    "data_sql_analytics": "openai_gpt",
+    # -> openai_reasoning
     "o1": "openai_reasoning",
     "o3": "openai_reasoning",
     "o4_mini": "openai_reasoning",
     "openai_o3": "openai_reasoning",
+    "tot_research": "openai_reasoning",
+    "cove_audit": "openai_reasoning",
+    # -> deepseek_r1
     "deepseek": "deepseek_r1",
     "r1": "deepseek_r1",
+    # -> coding_agent
+    "cursor": "coding_agent",
+    "claude_code": "coding_agent",
+    "copilot": "coding_agent",
+    "antigravity_agent": "coding_agent",
+    "react_mcp": "coding_agent",
+    # -> visual_gen
+    "midjourney": "visual_gen",
+    "flux": "visual_gen",
+    "imagen": "visual_gen",
+    "image_ai": "visual_gen",
+    # -> standard_5pillar
+    "universal": "standard_5pillar",
+    "costar": "standard_5pillar",
+    "risen": "standard_5pillar",
+    "crispe": "standard_5pillar",
+    "care_framework": "standard_5pillar",
+    "rtf_compact": "standard_5pillar",
+    "socratic_tutor": "standard_5pillar",
+    "local_small_llm": "standard_5pillar",
 }
+
+FORBIDDEN_INTERNAL_JARGON = (
+    "1M Cache Prefix",
+    'thinking_level="high"',
+    'thinking_level="low"',
+    'effort="high"',
+    "Fable 5.2",
+    "Gemini 4 Neon",
+    "Gemini 4 Carbon",
+    "Gemini 4 Argon",
+    "Gemini 4 Hydrogen",
+    "Orchestrator -> Parallel Executor",
+)
 
 SAMPLE_PILLARS = {
     "role": "Act as a Principal Systems Architect with deep mastery in distributed services.",
@@ -159,11 +196,13 @@ SAMPLE_PILLARS = {
 
 
 class TestCatalogSchemaAndParity(unittest.TestCase):
-    """Validates canonical counts, required keys, ordering, and alias mappings."""
+    """Validates canonical counts, required keys, ordering, aliases, and PY/JS parity."""
 
-    def test_categories_exact_parity(self):
+    def test_categories_and_architecture_groups_exact_parity(self):
         self.assertEqual(len(prompt_catalog.DOMAIN_CATEGORIES), 4)
         self.assertEqual(prompt_catalog.DOMAIN_CATEGORIES, EXPECTED_CATEGORIES)
+        self.assertTrue(hasattr(prompt_catalog, "ARCHITECTURE_GROUPS"))
+        self.assertEqual(prompt_catalog.ARCHITECTURE_GROUPS, EXPECTED_ARCHITECTURE_GROUPS)
 
     def test_domain_catalog_20_presets_and_required_fields(self):
         self.assertEqual(len(prompt_catalog.DOMAIN_CATALOG), 20)
@@ -187,11 +226,11 @@ class TestCatalogSchemaAndParity(unittest.TestCase):
                 self.assertIsInstance(entry[str_field], str)
                 self.assertTrue(entry[str_field].strip(), f"Empty {str_field} in {preset_id}")
 
-    def test_prompt_architectures_27_entries_order_and_metadata(self):
-        self.assertEqual(len(prompt_catalog.PROMPT_ARCHITECTURES), 27)
+    def test_prompt_architectures_8_entries_order_and_metadata(self):
+        self.assertEqual(len(prompt_catalog.PROMPT_ARCHITECTURES), 8)
         self.assertEqual(list(prompt_catalog.PROMPT_ARCHITECTURES.keys()), EXPECTED_ARCH_IDS)
 
-        group_counts = {"model_native": 0, "strategic_frameworks": 0, "advanced_reasoning": 0}
+        group_counts = {"popular_ai": 0, "specialized": 0}
         required_fields = {
             "id", "group", "label", "short_label", "reasoning_policy",
             "default_format", "badge", "badge_tone", "hint", "llm_guidance",
@@ -202,10 +241,8 @@ class TestCatalogSchemaAndParity(unittest.TestCase):
             self.assertTrue(required_fields.issubset(arch.keys()), f"Missing fields on arch {arch_id}")
             self.assertEqual(arch["id"], arch_id)
             self.assertEqual(arch["group"], exp_group)
-            if exp_label is not None:
-                self.assertEqual(arch["label"], exp_label)
-            if exp_short is not None:
-                self.assertEqual(arch["short_label"], exp_short)
+            self.assertEqual(arch["label"], exp_label)
+            self.assertEqual(arch["short_label"], exp_short)
             self.assertEqual(arch["reasoning_policy"], exp_policy)
             self.assertEqual(arch["default_format"], exp_fmt)
             self.assertEqual(arch["badge"], exp_badge)
@@ -213,12 +250,11 @@ class TestCatalogSchemaAndParity(unittest.TestCase):
             for str_field in ("label", "short_label", "badge_tone", "hint", "llm_guidance"):
                 self.assertIsInstance(arch[str_field], str)
                 self.assertTrue(arch[str_field].strip(), f"Empty {str_field} in {arch_id}")
+            meta_blob = " ".join(arch[f] for f in ("label", "short_label", "badge", "hint", "llm_guidance"))
+            for banned in FORBIDDEN_INTERNAL_JARGON:
+                self.assertNotIn(banned, meta_blob, f"Forbidden jargon '{banned}' in metadata for {arch_id}")
 
-        self.assertEqual(group_counts, {
-            "model_native": 14,
-            "strategic_frameworks": 6,
-            "advanced_reasoning": 7,
-        })
+        self.assertEqual(group_counts, {"popular_ai": 6, "specialized": 2})
 
     def test_legacy_preset_alias_resolution(self):
         self.assertEqual(prompt_catalog.resolve_preset_id("code"), "code_architecture")
@@ -232,8 +268,9 @@ class TestCatalogSchemaAndParity(unittest.TestCase):
 
     def test_legacy_architecture_aliases_and_resolution(self):
         self.assertTrue(hasattr(prompt_catalog, "LEGACY_ARCHITECTURE_ALIASES"))
+        self.assertEqual(prompt_catalog.LEGACY_ARCHITECTURE_ALIASES, EXPECTED_LEGACY_ARCH_ALIASES)
         for alias, canonical in EXPECTED_LEGACY_ARCH_ALIASES.items():
-            self.assertEqual(prompt_catalog.LEGACY_ARCHITECTURE_ALIASES.get(alias), canonical)
+            self.assertIn(canonical, prompt_catalog.PROMPT_ARCHITECTURES)
             self.assertEqual(prompt_catalog.resolve_architecture_id(alias), canonical)
             self.assertEqual(prompt_catalog.resolve_architecture_id(alias.upper()), canonical)
         for arch_id in EXPECTED_ARCH_IDS:
@@ -242,41 +279,94 @@ class TestCatalogSchemaAndParity(unittest.TestCase):
             self.assertEqual(prompt_catalog.resolve_architecture_id(invalid), "standard_5pillar")
 
     def test_get_architecture_meta_includes_badge_tone_and_resolves_aliases(self):
-        meta = prompt_catalog.get_architecture_meta("claude_anthropic")
-        self.assertEqual(meta["id"], "claude_sonnet_4_6")
-        self.assertEqual(meta["badge"], "Sonnet 4.6")
+        meta = prompt_catalog.get_architecture_meta("claude_sonnet_4_6")
+        self.assertEqual(meta["id"], "claude_anthropic")
+        self.assertEqual(meta["badge"], "Claude")
         self.assertEqual(meta["badge_tone"], "cyan")
         self.assertFalse(meta["cot_stripped"])
 
         meta_fable = prompt_catalog.get_architecture_meta("claude_fable")
-        self.assertEqual(meta_fable["id"], "claude_fable_5_2")
-        self.assertEqual(meta_fable["badge_tone"], "amber")
+        self.assertEqual(meta_fable["id"], "claude_anthropic")
+
+        meta_o3 = prompt_catalog.get_architecture_meta("cove_audit")
+        self.assertEqual(meta_o3["id"], "openai_reasoning")
+        self.assertEqual(meta_o3["badge_tone"], "amber")
+        self.assertTrue(meta_o3["cot_stripped"])
+
+    def test_python_and_javascript_catalog_100_percent_parity(self):
+        js_path = os.path.join(BASE_DIR, "prompt_catalog.js").replace("\\", "/")
+        probe_script = (
+            f"const c = require({json.dumps(js_path)});\n"
+            "console.log(JSON.stringify({\n"
+            "  groups: Object.fromEntries(Object.entries(c.ARCHITECTURE_GROUPS).map(([k, v]) => [k, v.label])),\n"
+            "  archOrder: Object.keys(c.PROMPT_ARCHITECTURES),\n"
+            "  archs: Object.fromEntries(Object.entries(c.PROMPT_ARCHITECTURES).map(([k, v]) => [k, {\n"
+            "    id: v.id, group: v.group, label: v.label, short_label: v.shortLabel,\n"
+            "    reasoning_policy: v.reasoningPolicy, default_format: v.defaultFormat,\n"
+            "    badge: v.badge, badge_tone: v.badgeTone\n"
+            "  }])),\n"
+            "  aliases: c.LEGACY_ARCHITECTURE_ALIASES,\n"
+            "  presets: Object.fromEntries(Object.entries(c.DOMAIN_CATALOG).map(([k, v]) => [k, [v.category, v.recommendedArch]]))\n"
+            "}));\n"
+        )
+        proc = subprocess.run(["node", "-e", probe_script], capture_output=True, text=True, check=True)
+        js_data = json.loads(proc.stdout)
+
+        self.assertEqual(js_data["groups"], prompt_catalog.ARCHITECTURE_GROUPS)
+        self.assertEqual(js_data["archOrder"], list(prompt_catalog.PROMPT_ARCHITECTURES.keys()))
+        self.assertEqual(js_data["aliases"], prompt_catalog.LEGACY_ARCHITECTURE_ALIASES)
+
+        for arch_id, py_arch in prompt_catalog.PROMPT_ARCHITECTURES.items():
+            py_slice = {
+                "id": py_arch["id"],
+                "group": py_arch["group"],
+                "label": py_arch["label"],
+                "short_label": py_arch["short_label"],
+                "reasoning_policy": py_arch["reasoning_policy"],
+                "default_format": py_arch["default_format"],
+                "badge": py_arch["badge"],
+                "badge_tone": py_arch["badge_tone"],
+            }
+            self.assertEqual(js_data["archs"][arch_id], py_slice, f"JS/PY metadata mismatch for {arch_id}")
+
+        py_presets = {
+            k: [v["category"], v["recommended_arch"]]
+            for k, v in prompt_catalog.DOMAIN_CATALOG.items()
+        }
+        self.assertEqual(js_data["presets"], py_presets)
 
 
 class TestArchitectureRendering(unittest.TestCase):
-    """Validates all 27 architectures produce distinct, safe, contract-accurate formats."""
+    """Validates all 8 architectures produce distinct, localized, jargon-free, model-optimal formats."""
 
-    def test_all_27_architectures_render_distinct_non_empty_formats(self):
-        md_outputs = {}
-        xml_outputs = {}
-        plain_outputs = {}
+    def test_all_8_architectures_render_distinct_non_empty_formats_in_en_and_id(self):
+        for lang in ("en", "id"):
+            md_outputs = {}
+            xml_outputs = {}
+            plain_outputs = {}
 
-        for arch_id in EXPECTED_ARCH_IDS:
-            rendered = server.render_prompt_formats(SAMPLE_PILLARS, architecture=arch_id)
-            self.assertIsInstance(rendered, dict)
-            for fmt in ("markdown", "xml", "plain"):
-                self.assertIn(fmt, rendered)
-                self.assertIsInstance(rendered[fmt], str)
-                self.assertGreater(len(rendered[fmt].strip()), 30, f"Empty {fmt} for {arch_id}")
-            md_outputs[arch_id] = rendered["markdown"]
-            xml_outputs[arch_id] = rendered["xml"]
-            plain_outputs[arch_id] = rendered["plain"]
+            for arch_id in EXPECTED_ARCH_IDS:
+                rendered = server.render_prompt_formats(SAMPLE_PILLARS, architecture=arch_id, lang=lang)
+                self.assertIsInstance(rendered, dict)
+                for fmt in ("markdown", "xml", "plain"):
+                    self.assertIn(fmt, rendered)
+                    self.assertIsInstance(rendered[fmt], str)
+                    self.assertGreater(len(rendered[fmt].strip()), 30, f"Empty {fmt} for {arch_id}/{lang}")
+                    for banned in FORBIDDEN_INTERNAL_JARGON:
+                        self.assertNotIn(
+                            banned,
+                            rendered[fmt],
+                            f"Forbidden jargon '{banned}' leaked into {arch_id}/{fmt}/{lang}",
+                        )
+                md_outputs[arch_id] = rendered["markdown"]
+                xml_outputs[arch_id] = rendered["xml"]
+                plain_outputs[arch_id] = rendered["plain"]
 
-        self.assertEqual(len(set(md_outputs.values())), 27, "All 27 architectures must have distinct markdown outputs")
-        self.assertEqual(len(set(xml_outputs.values())), 27, "All 27 architectures must have distinct xml outputs")
-        self.assertEqual(len(set(plain_outputs.values())), 27, "All 27 architectures must have distinct plain outputs")
+            self.assertEqual(len(set(md_outputs.values())), 8, f"All 8 architectures must have distinct markdown ({lang})")
+            self.assertEqual(len(set(xml_outputs.values())), 8, f"All 8 architectures must have distinct xml ({lang})")
+            self.assertEqual(len(set(plain_outputs.values())), 8, f"All 8 architectures must have distinct plain ({lang})")
 
-    def test_all_27_architectures_survive_malformed_and_boolean_inputs(self):
+    def test_all_8_architectures_survive_malformed_and_boolean_inputs(self):
         bad_inputs = [
             None,
             "not-a-dict",
@@ -291,27 +381,85 @@ class TestArchitectureRendering(unittest.TestCase):
                     self.assertNotIn("True", res[fmt])
                     self.assertNotIn("False", res[fmt])
 
-    def test_standard_5pillar_matches_exact_legacy_output_and_respects_reasoning_mode(self):
-        rendered = server.render_prompt_formats(SAMPLE_PILLARS)
-        self.assertIn("## 1. Role & Expertise\n" + SAMPLE_PILLARS["role"], rendered["markdown"])
-        self.assertIn("## 5. Output Schema & Verification\n" + SAMPLE_PILLARS["output_schema"], rendered["markdown"])
-        self.assertTrue(rendered["xml"].startswith("<master_prompt>"))
-        self.assertIn("<role>\n    " + SAMPLE_PILLARS["role"] + "\n  </role>", rendered["xml"])
-        self.assertTrue(rendered["xml"].endswith("</master_prompt>"))
-        self.assertIn("ROLE & EXPERTISE:\n" + SAMPLE_PILLARS["role"], rendered["plain"])
-        self.assertIn("\n\n---\n\n", rendered["plain"])
-        self.assertFalse(rendered.get("cot_stripped", False))
-        self.assertNotIn("Reasoning Protocol", rendered["markdown"])
+    def test_standard_5pillar_en_legacy_and_id_localized_headings(self):
+        # EN legacy exact compatibility
+        rendered_en = server.render_prompt_formats(SAMPLE_PILLARS, architecture="standard_5pillar", lang="en")
+        self.assertIn("## 1. Role & Expertise\n" + SAMPLE_PILLARS["role"], rendered_en["markdown"])
+        self.assertIn("## 2. Context & Objective\n" + SAMPLE_PILLARS["context"], rendered_en["markdown"])
+        self.assertIn("## 3. Step-by-Step Instructions\n" + SAMPLE_PILLARS["instructions"], rendered_en["markdown"])
+        self.assertIn("## 4. Negative Constraints & Guardrails\n" + SAMPLE_PILLARS["constraints"], rendered_en["markdown"])
+        self.assertIn("## 5. Output Schema & Verification\n" + SAMPLE_PILLARS["output_schema"], rendered_en["markdown"])
+        self.assertTrue(rendered_en["xml"].startswith("<master_prompt>"))
+        self.assertIn("<role>\n    " + SAMPLE_PILLARS["role"] + "\n  </role>", rendered_en["xml"])
+        self.assertTrue(rendered_en["xml"].endswith("</master_prompt>"))
+        self.assertIn("ROLE & EXPERTISE:\n" + SAMPLE_PILLARS["role"], rendered_en["plain"])
+        self.assertIn("\n\n---\n\n", rendered_en["plain"])
+        self.assertFalse(rendered_en.get("cot_stripped", False))
+        self.assertNotIn("Reasoning Protocol", rendered_en["markdown"])
 
-        # Explicit "direct" also keeps exact legacy output
-        rendered_direct = server.render_prompt_formats(SAMPLE_PILLARS, architecture="standard_5pillar", reasoning_mode="direct")
-        self.assertEqual(rendered_direct["markdown"], rendered["markdown"])
+        # Explicit "direct" also keeps exact legacy EN output
+        rendered_direct = server.render_prompt_formats(SAMPLE_PILLARS, architecture="standard_5pillar", reasoning_mode="direct", lang="en")
+        self.assertEqual(rendered_direct["markdown"], rendered_en["markdown"])
 
         # Non-empty reasoning_mode appends Reasoning Protocol when policy == standard
-        rendered_cot = server.render_prompt_formats(SAMPLE_PILLARS, architecture="standard_5pillar", reasoning_mode="cot")
+        rendered_cot = server.render_prompt_formats(SAMPLE_PILLARS, architecture="standard_5pillar", reasoning_mode="cot", lang="en")
         self.assertIn("Reasoning Protocol", rendered_cot["markdown"])
         self.assertIn("Reasoning Protocol", rendered_cot["xml"])
         self.assertIn("Reasoning Protocol", rendered_cot["plain"])
+
+        # ID crisp localized headings
+        rendered_id = server.render_prompt_formats(SAMPLE_PILLARS, architecture="standard_5pillar", lang="id")
+        for heading in (
+            "## 1. Peran & Keahlian",
+            "## 2. Konteks & Tujuan",
+            "## 3. Langkah Kerja",
+            "## 4. Batasan & Aturan",
+            "## 5. Format Output & Verifikasi",
+        ):
+            self.assertIn(heading, rendered_id["markdown"])
+        for label in ("PERAN & KEAHLIAN:", "KONTEKS & TUJUAN:", "LANGKAH KERJA:", "BATASAN & ATURAN:", "FORMAT OUTPUT & VERIFIKASI:"):
+            self.assertIn(label, rendered_id["plain"])
+        self.assertTrue(rendered_id["xml"].startswith("<master_prompt>"))
+        self.assertIn("<role>", rendered_id["xml"])
+
+    def test_audience_and_tone_propagation_via_options(self):
+        # When options.audience / options.tone are provided and absent from context, append cleanly
+        res_id = server.render_prompt_formats(
+            SAMPLE_PILLARS,
+            architecture="standard_5pillar",
+            lang="id",
+            options={"audience": "Tim Produk & Engineer", "tone": "Ringkas & Tegas"},
+        )
+        self.assertIn("Audiens Target: Tim Produk & Engineer", res_id["markdown"])
+        self.assertIn("Gaya Bahasa: Ringkas & Tegas", res_id["markdown"])
+
+        res_en = server.render_prompt_formats(
+            SAMPLE_PILLARS,
+            architecture="openai_gpt",
+            lang="en",
+            options={"audience": "VP of Engineering", "tone": "Executive & Direct"},
+        )
+        self.assertIn("Target Audience: VP of Engineering", res_en["markdown"])
+        self.assertIn("Tone: Executive & Direct", res_en["markdown"])
+
+        # Deduplication: when already present in context, do not repeat
+        pillars_with_ctx = {
+            **SAMPLE_PILLARS,
+            "context": "Target Audience: VP of Engineering.\nTone: Executive & Direct.\nBuild ledger.",
+        }
+        res_dedup = server.render_prompt_formats(
+            pillars_with_ctx,
+            architecture="standard_5pillar",
+            lang="en",
+            options={"audience": "VP of Engineering", "tone": "Executive & Direct"},
+        )
+        self.assertEqual(res_dedup["markdown"].count("VP of Engineering"), 1)
+        self.assertEqual(res_dedup["markdown"].count("Executive & Direct"), 1)
+
+        # No-op when omitted: legacy standard_5pillar EN has zero extra lines
+        res_plain = server.render_prompt_formats(SAMPLE_PILLARS, architecture="standard_5pillar", lang="en")
+        self.assertNotIn("Target Audience:", res_plain["markdown"])
+        self.assertNotIn("Tone:", res_plain["markdown"])
 
     def test_strip_cot_on_openai_reasoning_and_deepseek_r1(self):
         cot_pillars = {
@@ -328,7 +476,7 @@ class TestArchitectureRendering(unittest.TestCase):
             "output_schema": "Final theorem proof. Show your reasoning.",
         }
         for arch_id in ("openai_reasoning", "deepseek_r1"):
-            rendered = server.render_prompt_formats(cot_pillars, architecture=arch_id, reasoning_mode="cot")
+            rendered = server.render_prompt_formats(cot_pillars, architecture=arch_id, reasoning_mode="cot", lang="en")
             self.assertTrue(rendered["cot_stripped"], f"{arch_id} must set cot_stripped=True")
             for fmt in ("markdown", "xml", "plain"):
                 low = rendered[fmt].lower()
@@ -339,187 +487,106 @@ class TestArchitectureRendering(unittest.TestCase):
                 self.assertIn("formulate equations", low)
                 self.assertIn("output final proof", low)
 
-    def test_claude_family_structural_distinctions(self):
-        # 1. Claude Sonnet 4.6 (Precision XML, Context-First, NO '## <role>' bug)
-        sonnet = server.render_prompt_formats(SAMPLE_PILLARS, architecture="claude_sonnet_4_6")
-        self.assertNotIn("## <role>", sonnet["markdown"])
-        self.assertIn("## Context (Grounding First)", sonnet["markdown"])
-        self.assertIn("## Role", sonnet["markdown"])
-        self.assertIn("## Explicit Instructions", sonnet["markdown"])
-        self.assertIn("## Constraints & Rationale", sonnet["markdown"])
-        self.assertIn("## Output Format", sonnet["markdown"])
-        self.assertIn("## Success Criteria", sonnet["markdown"])
-        self.assertLess(sonnet["markdown"].index("## Context (Grounding First)"), sonnet["markdown"].index("## Role"))
-        self.assertTrue(sonnet["xml"].startswith('<claude_sonnet_prompt architecture="claude_sonnet_4_6" caching_prefix="context-first">'))
-        for tag in ("<context>", "<role>", "<instructions>", "<constraints>", "<output_format>", "<success_criteria>"):
-            self.assertIn(tag, sonnet["xml"])
-        self.assertLess(sonnet["xml"].index("<context>"), sonnet["xml"].index("<role>"))
+    def test_openai_gpt_claude_and_gemini_model_native_structure(self):
+        # 1. ChatGPT (openai_gpt): Instructions-First BEFORE Reference Context + Final Reminder
+        gpt_en = server.render_prompt_formats(SAMPLE_PILLARS, architecture="openai_gpt", lang="en")
+        for heading in ("# Role & Objective", "# Instructions", "# Reference Context", "# Constraints", "# Output Format", "# Final Reminder"):
+            self.assertIn(heading, gpt_en["markdown"])
+        self.assertLess(gpt_en["markdown"].index("# Instructions"), gpt_en["markdown"].index("# Reference Context"))
+        self.assertTrue(gpt_en["xml"].startswith('<chatgpt_prompt architecture="openai_gpt">'))
 
-        # Legacy alias claude_anthropic renders identically to claude_sonnet_4_6
-        legacy_claude = server.render_prompt_formats(SAMPLE_PILLARS, architecture="claude_anthropic")
-        self.assertEqual(legacy_claude["architecture"], "claude_sonnet_4_6")
-        self.assertEqual(legacy_claude["xml"], sonnet["xml"])
+        gpt_id = server.render_prompt_formats(SAMPLE_PILLARS, architecture="openai_gpt", lang="id")
+        for heading in ("# Peran & Tujuan", "# Instruksi Utama", "# Konteks Referensi", "# Batasan", "# Format Output", "# Pengingat Akhir"):
+            self.assertIn(heading, gpt_id["markdown"])
+        self.assertLess(gpt_id["markdown"].index("# Instruksi Utama"), gpt_id["markdown"].index("# Konteks Referensi"))
 
-        # 2. Claude Opus 4.6 (Adaptive Deep Synthesis)
-        opus = server.render_prompt_formats(SAMPLE_PILLARS, architecture="claude_opus_4_6")
+        # 2. Claude (claude_anthropic): Context FIRST, clean semantic <claude_prompt> XML, localized MD/Plain
+        claude_en = server.render_prompt_formats(SAMPLE_PILLARS, architecture="claude_anthropic", lang="en")
+        self.assertTrue(claude_en["xml"].startswith('<claude_prompt architecture="claude_anthropic">'))
+        for tag in ("<context>", "<role>", "<instructions>", "<constraints>", "<output_format>", "<quality_check>"):
+            self.assertIn(tag, claude_en["xml"])
+        self.assertLess(claude_en["xml"].index("<context>"), claude_en["xml"].index("<role>"))
+        self.assertLess(claude_en["markdown"].index("## Context & Background"), claude_en["markdown"].index("## Role"))
+
+        claude_id = server.render_prompt_formats(SAMPLE_PILLARS, architecture="claude_anthropic", lang="id")
+        for heading in ("## Konteks & Latar Belakang", "## Peran", "## Instruksi Pelaksanaan", "## Batasan & Prinsip", "## Format Output", "## Pemeriksaan Kualitas"):
+            self.assertIn(heading, claude_id["markdown"])
+        self.assertLess(claude_id["markdown"].index("## Konteks & Latar Belakang"), claude_id["markdown"].index("## Peran"))
+
+        # Legacy Claude aliases resolve to claude_anthropic
+        legacy_claude = server.render_prompt_formats(SAMPLE_PILLARS, architecture="claude_fable_5_2", lang="en")
+        self.assertEqual(legacy_claude["architecture"], "claude_anthropic")
+        self.assertEqual(legacy_claude["xml"], claude_en["xml"])
+
+        # 3. Google Gemini (gemini_structured): Context & Facts FIRST + explicit anti-hallucination grounding
+        gem_en = server.render_prompt_formats(SAMPLE_PILLARS, architecture="gemini_structured", lang="en")
         for heading in (
-            "## 1. Grounding Context",
-            "## 2. Expert Identity",
-            "## 3. Adaptive Deep Synthesis Protocol",
-            "## 4. Execution Objective",
-            "## 5. Boundary Guardrails",
-            "## 6. Output Contract",
-            "## 7. Self-Critique Gate",
-        ):
-            self.assertIn(heading, opus["markdown"])
-        self.assertTrue(opus["xml"].startswith('<claude_opus_prompt architecture="claude_opus_4_6" effort="high">'))
-        for tag in (
-            "<grounding_context>", "<expert_identity>", "<adaptive_synthesis_protocol>",
-            "<execution_objective>", "<boundary_guardrails>", "<output_contract>", "<self_critique_gate>",
-        ):
-            self.assertIn(tag, opus["xml"])
-
-        # 3. Claude Fable 5.2 (Outcome Ownership & Long-Horizon Harness)
-        fable = server.render_prompt_formats(SAMPLE_PILLARS, architecture="claude_fable_5_2")
-        for heading in (
-            "## 1. Context & Rationale (The Why)",
-            "## 2. Objective & Definition of Done",
-            "## 3. Ownership & Autonomy Contract",
-            "## 4. Scope Boundaries (Principle-Based)",
-            "## 5. Verification Gate",
-            "## 6. Deliverable Contract",
-        ):
-            self.assertIn(heading, fable["markdown"])
-        self.assertTrue(fable["xml"].startswith('<claude_fable_harness architecture="claude_fable_5_2" effort="high" mode="long-horizon">'))
-        for tag in (
-            "<context_and_why>", "<objective_definition_of_done>", "<ownership_and_autonomy>",
-            "<scope_boundaries>", "<verification_gate>", "<deliverable_contract>",
-        ):
-            self.assertIn(tag, fable["xml"])
-        self.assertIn("early-stop", fable["markdown"].lower())
-
-        # All 3 Claude architectures are genuinely distinct
-        self.assertEqual(len({sonnet["markdown"], opus["markdown"], fable["markdown"]}), 3)
-        self.assertEqual(len({sonnet["xml"], opus["xml"], fable["xml"]}), 3)
-
-    def test_gemini_4_family_structural_distinctions(self):
-        # 1. Gemini 4 Neon (Context-First 1M Cache Prefix)
-        neon = server.render_prompt_formats(SAMPLE_PILLARS, architecture="gemini_4_neon")
-        for heading in (
-            "## 1. Grounding Context (1M Cache Prefix)",
-            "## 2. System Persona & Scope",
+            "## 1. Reference Context & Facts",
+            "## 2. Role & Scope",
             "## 3. Direct Imperative Task",
-            "## 4. Grounding & Anti-Hallucination Rules",
-            "## 5. Deterministic Output Schema",
+            "## 4. Constraints & Grounding Rules",
+            "## 5. Structured Output Format",
         ):
-            self.assertIn(heading, neon["markdown"])
-        self.assertLess(neon["markdown"].index("## 1. Grounding Context"), neon["markdown"].index("## 2. System Persona"))
-        self.assertIn("Based strictly on the grounding context above", neon["markdown"])
-        self.assertTrue(neon["xml"].startswith('<gemini_4_prompt model="gemini-4-neon" thinking_level="high" cache_order="context-first">'))
-        for tag in ("<grounding_context>", "<system_persona>", "<direct_task>", "<grounding_rules>", "<output_schema>"):
-            self.assertIn(tag, neon["xml"])
+            self.assertIn(heading, gem_en["markdown"])
+        self.assertLess(gem_en["markdown"].index("## 1. Reference Context & Facts"), gem_en["markdown"].index("## 3. Direct Imperative Task"))
+        self.assertTrue(gem_en["xml"].startswith('<gemini_prompt architecture="gemini_structured">'))
 
-        # Legacy alias gemini_structured resolves to gemini_4_neon
-        legacy_gem = server.render_prompt_formats(SAMPLE_PILLARS, architecture="gemini_structured")
-        self.assertEqual(legacy_gem["architecture"], "gemini_4_neon")
-        self.assertEqual(legacy_gem["markdown"], neon["markdown"])
-
-        # 2. Gemini 4 Carbon (Frontier Deep Architecture)
-        carbon = server.render_prompt_formats(SAMPLE_PILLARS, architecture="gemini_4_carbon")
+        gem_id = server.render_prompt_formats(SAMPLE_PILLARS, architecture="gemini_structured", lang="id")
         for heading in (
-            "## 1. Static Reference & System Context (1M Cache Prefix)",
-            "## 2. Frontier Architect Identity",
-            "## 3. Long-Horizon Architectural Objective",
-            "## 4. Deep Verification, Trade-offs & Risk Analysis",
-            "## 5. Hard Invariants",
-            "## 6. Complete Deliverable Specification",
+            "## 1. Konteks & Fakta Referensi",
+            "## 2. Peran & Ruang Lingkup",
+            "## 3. Tugas Utama",
+            "## 4. Batasan & Aturan Grounding",
+            "## 5. Format Output Terstruktur",
         ):
-            self.assertIn(heading, carbon["markdown"])
-        self.assertTrue(carbon["xml"].startswith('<gemini_4_prompt model="gemini-4-carbon" thinking_level="high" decode_mode="long-horizon">'))
-        for tag in ("<static_context>", "<architect_identity>", "<architectural_objective>", "<deep_verification_protocol>", "<hard_invariants>", "<deliverable_spec>"):
-            self.assertIn(tag, carbon["xml"])
+            self.assertIn(heading, gem_id["markdown"])
+        self.assertIn("tanpa mengarang", gem_id["markdown"].lower())
 
-        # 3. Gemini 4 Argon (Enterprise Multi-Domain)
-        argon = server.render_prompt_formats(SAMPLE_PILLARS, architecture="gemini_4_argon")
+        # Legacy Gemini alias resolves to gemini_structured
+        legacy_gem = server.render_prompt_formats(SAMPLE_PILLARS, architecture="gemini_4_neon", lang="en")
+        self.assertEqual(legacy_gem["architecture"], "gemini_structured")
+        self.assertEqual(legacy_gem["markdown"], gem_en["markdown"])
+
+    def test_reasoning_deepseek_coding_and_visual_structural_markers(self):
+        # OpenAI Reasoning (o1 / o3 / o4-mini)
+        o3_id = server.render_prompt_formats(SAMPLE_PILLARS, architecture="openai_reasoning", lang="id")
+        for heading in ("# Tujuan & Konteks", "# Sudut Pandang Pakar", "# Spesifikasi & Kebutuhan", "# Batasan Mutlak", "# Kriteria Keberhasilan"):
+            self.assertIn(heading, o3_id["markdown"])
+        self.assertTrue(o3_id["xml"].startswith('<reasoning_prompt architecture="openai_reasoning" cot="stripped">'))
+
+        # DeepSeek R1 (Zero-Shot Direct 4-section flow)
+        r1_id = server.render_prompt_formats(SAMPLE_PILLARS, architecture="deepseek_r1", lang="id")
+        for heading in ("### Tujuan & Konteks", "### Tugas Utama", "### Aturan & Batasan", "### Format Jawaban"):
+            self.assertIn(heading, r1_id["markdown"])
+        self.assertTrue(r1_id["xml"].startswith('<deepseek_r1_prompt architecture="deepseek_r1" cot="stripped">'))
+
+        # Coding Agent (Read -> Edit -> Verify)
+        code_id = server.render_prompt_formats(SAMPLE_PILLARS, architecture="coding_agent", lang="id")
         for heading in (
-            "## 1. Enterprise Domain Context & Evidence",
-            "## 2. Domain Authority & Governance Role",
-            "## 3. Structured Analytical Workflow",
-            "## 4. Governance, Audit & Compliance Guardrails",
-            "## 5. Executive & Structured Output Contract",
+            "## Peran & Standar Teknis",
+            "## Konteks Kode & Invarian",
+            "## Rencana Kerja (Baca -> Ubah -> Verifikasi)",
+            "## Batasan Rekayasa",
+            "## Deliverable & Perintah Verifikasi",
         ):
-            self.assertIn(heading, argon["markdown"])
-        self.assertTrue(argon["xml"].startswith('<gemini_4_prompt model="gemini-4-argon" thinking_level="high" profile="enterprise">'))
-        for tag in ("<enterprise_context>", "<governance_role>", "<analytical_workflow>", "<compliance_guardrails>", "<output_contract>"):
-            self.assertIn(tag, argon["xml"])
+            self.assertIn(heading, code_id["markdown"])
+        self.assertTrue(code_id["xml"].startswith('<coding_agent_prompt architecture="coding_agent">'))
 
-        # 4. Gemini 4 Hydrogen (Fast Imperative Executor — Action-First)
-        hydrogen = server.render_prompt_formats(SAMPLE_PILLARS, architecture="gemini_4_hydrogen")
-        for heading in ("### TARGET ACTION", "### INPUT CONTEXT", "### EXECUTION RULES", "### EXACT OUTPUT"):
-            self.assertIn(heading, hydrogen["markdown"])
-        self.assertLess(hydrogen["markdown"].index("### TARGET ACTION"), hydrogen["markdown"].index("### INPUT CONTEXT"))
-        self.assertTrue(hydrogen["xml"].startswith('<gemini_4_executor model="gemini-4-hydrogen" thinking_level="low" mode="fast-execution">'))
-        for tag in ("<target_action>", "<input_context>", "<execution_rules>", "<exact_output>"):
-            self.assertIn(tag, hydrogen["xml"])
+        # Visual Gen (Image AI: PROMPT + NEGATIVE + PARAMETERS + RINGKASAN VISUAL / VISUAL BRIEF + auto --ar)
+        vis_pillars = {**SAMPLE_PILLARS, "context": "Editorial studio skincare bottle portrait 4:5 on warm stone"}
+        vis_id = server.render_prompt_formats(vis_pillars, architecture="visual_gen", lang="id")
+        self.assertIn("## RINGKASAN VISUAL", vis_id["markdown"])
+        self.assertIn("## PROMPT", vis_id["markdown"])
+        self.assertIn("## NEGATIVE PROMPT / --no", vis_id["markdown"])
+        self.assertIn("## PARAMETERS", vis_id["markdown"])
+        self.assertIn("--ar 4:5", vis_id["plain"])
+        self.assertIn("PROMPT:", vis_id["plain"])
+        self.assertIn("NEGATIVE PROMPT / --no:", vis_id["plain"])
+        self.assertIn("PARAMETERS:", vis_id["plain"])
+        self.assertIn("<visual_brief>", vis_id["xml"])
 
-        # All 4 Gemini architectures are distinct
-        self.assertEqual(len({neon["markdown"], carbon["markdown"], argon["markdown"], hydrogen["markdown"]}), 4)
-        self.assertEqual(len({neon["xml"], carbon["xml"], argon["xml"], hydrogen["xml"]}), 4)
-
-    def test_openai_deepseek_antigravity_and_small_llm_structural_markers(self):
-        # OpenAI GPT-5 / 4.1 (Instructions-First)
-        gpt = server.render_prompt_formats(SAMPLE_PILLARS, architecture="openai_gpt")
-        for heading in ("# Role and Objective", "# Instructions", "# Reference Context", "# Constraints", "# Output Format", "# Final Persistence Reminder"):
-            self.assertIn(heading, gpt["markdown"])
-        self.assertLess(gpt["markdown"].index("# Instructions"), gpt["markdown"].index("# Reference Context"))
-        self.assertTrue(gpt["xml"].startswith('<openai_gpt_spec architecture="openai_gpt">'))
-
-        # OpenAI o3 / o4-mini (CoT-Stripped)
-        o3 = server.render_prompt_formats(SAMPLE_PILLARS, architecture="openai_reasoning")
-        for heading in ("# Objective & Context", "# Expert Lens", "# Requirements & Specification", "# Hard Constraints", "# Acceptance Criteria"):
-            self.assertIn(heading, o3["markdown"])
-        self.assertTrue(o3["xml"].startswith('<reasoning_spec architecture="openai_reasoning" cot="stripped">'))
-        for tag in ("<objective_context>", "<expert_lens>", "<requirements_specification>", "<hard_constraints>", "<acceptance_criteria>"):
-            self.assertIn(tag, o3["xml"])
-
-        # DeepSeek R1 (Zero-Shot Direct User-Turn, temp=0.6)
-        r1 = server.render_prompt_formats(SAMPLE_PILLARS, architecture="deepseek_r1")
-        for heading in ("### OBJECTIVE & CONTEXT", "### TASK SPECIFICATION", "### CONSTRAINTS", "### OUTPUT FORMAT"):
-            self.assertIn(heading, r1["markdown"])
-        self.assertIn("0.6", r1["markdown"])
-        self.assertTrue(r1["xml"].startswith('<deepseek_r1_prompt architecture="deepseek_r1" cot="stripped" mode="zero-shot-user-turn">'))
-        for tag in ("<objective_and_context>", "<task_specification>", "<constraints>", "<output_format>"):
-            self.assertIn(tag, r1["xml"])
-
-        # Antigravity Agent (Orchestrator -> Parallel Executor + MCP)
-        agy = server.render_prompt_formats(SAMPLE_PILLARS, architecture="antigravity_agent")
-        self.assertTrue(agy["xml"].startswith('<antigravity_agent_spec architecture="antigravity_agent">'))
-        self.assertIn("Plan -> Execute -> Observe -> Verify", agy["xml"])
-        self.assertIn("Gemini 4 Hydrogen", agy["markdown"])
-        self.assertIn("Orchestrator", agy["markdown"])
-
-        # Local / Small LLM
-        small = server.render_prompt_formats(SAMPLE_PILLARS, architecture="local_small_llm")
-        for heading in ("### ROLE", "### GOAL", "### STEPS", "### RULES (DO NOT)", "### OUTPUT TEMPLATE"):
-            self.assertIn(heading, small["markdown"])
-        self.assertTrue(small["xml"].startswith('<compact_prompt architecture="local_small_llm">'))
-
-    def test_visual_gen_outputs_prompt_and_aspect_ratio_parameters(self):
-        rendered = server.render_prompt_formats(SAMPLE_PILLARS, architecture="visual_gen")
-        self.assertIn("PROMPT:", rendered["plain"])
-        self.assertIn("NEGATIVE PROMPT / --no:", rendered["plain"])
-        self.assertIn("PARAMETERS:", rendered["plain"])
-        self.assertIn("--ar", rendered["plain"])
-        self.assertIn("--ar", rendered["markdown"])
-        self.assertIn("--ar", rendered["xml"])
-
-    def test_key_architectural_markers_present(self):
-        # Spot-check distinct contract markers across specialized architectures
-        self.assertIn("max_iterations", server.render_prompt_formats(SAMPLE_PILLARS, architecture="react_mcp")["xml"])
-        self.assertIn("RFC 8259", server.render_prompt_formats(SAMPLE_PILLARS, architecture="structured_json_api")["markdown"])
-        self.assertIn("4-Stage CoVe Protocol", server.render_prompt_formats(SAMPLE_PILLARS, architecture="cove_audit")["markdown"])
-        self.assertIn("<red_team_persona>", server.render_prompt_formats(SAMPLE_PILLARS, architecture="red_team_audit")["xml"])
-        self.assertIn("CTE-First Query Protocol", server.render_prompt_formats(SAMPLE_PILLARS, architecture="data_sql_analytics")["markdown"])
+        vis_en = server.render_prompt_formats(vis_pillars, architecture="visual_gen", lang="en")
+        self.assertIn("## VISUAL BRIEF", vis_en["markdown"])
 
 
 class TestEntityExtractionAndHeuristics(unittest.TestCase):
@@ -594,38 +661,39 @@ class TestApiGenerateAndSecurity(unittest.TestCase):
 
     def test_api_generate_architecture_aliases_and_unknown_fallback(self):
         with patch.object(server, "probe_antigravity_cli", return_value={"available": False, "path": None, "version": None}):
-            # target_architecture canonical
+            # Legacy SQL architecture alias resolves to openai_gpt
             code, data = self._post_generate({
                 "raw_input": "Audit SQL query performance on PostgreSQL",
                 "preset": "data_sql",
                 "target_architecture": "data_sql_analytics",
             })
             self.assertEqual(code, 200)
-            self.assertEqual(data["target_architecture"], "data_sql_analytics")
+            self.assertEqual(data["target_architecture"], "openai_gpt")
             self.assertEqual(data["detected_domain"], "data_sql")
-            self.assertEqual(data["architecture_meta"]["badge"], "SQL Safe")
-            self.assertIn("CTE-First Query Protocol", data["rendered"]["markdown"])
+            self.assertEqual(data["architecture_meta"]["badge"], "GPT-4o / 5")
+            self.assertIn("# Instructions", data["rendered"]["markdown"])
 
-            # Legacy architecture alias via API
+            # Legacy Gemini alias resolves to gemini_structured
             code, data = self._post_generate({
                 "raw_input": "Review SaaS MSA clauses",
                 "preset": "legal_compliance",
-                "target_architecture": "gemini_structured",
+                "target_architecture": "gemini_4_argon",
             })
             self.assertEqual(code, 200)
-            self.assertEqual(data["target_architecture"], "gemini_4_neon")
-            self.assertIn("## 1. Grounding Context (1M Cache Prefix)", data["rendered"]["markdown"])
+            self.assertEqual(data["target_architecture"], "gemini_structured")
+            self.assertIn("## 1. Reference Context & Facts", data["rendered"]["markdown"])
 
+            # Legacy Claude Fable alias resolves to claude_anthropic
             code, data = self._post_generate({
                 "raw_input": "Long horizon refactor harness",
                 "preset": "code_architecture",
                 "architecture": "claude_fable",
             })
             self.assertEqual(code, 200)
-            self.assertEqual(data["target_architecture"], "claude_fable_5_2")
-            self.assertIn("<claude_fable_harness", data["rendered"]["xml"])
+            self.assertEqual(data["target_architecture"], "claude_anthropic")
+            self.assertIn("<claude_prompt", data["rendered"]["xml"])
 
-            # architecture alias o3
+            # Legacy o3 alias resolves to openai_reasoning
             code, data = self._post_generate({
                 "raw_input": "Optimize reasoning spec",
                 "preset": "data_science_ml",
@@ -635,7 +703,7 @@ class TestApiGenerateAndSecurity(unittest.TestCase):
             self.assertEqual(data["target_architecture"], "openai_reasoning")
             self.assertTrue(data["architecture_meta"]["cot_stripped"])
 
-            # target_arch alias
+            # target_arch visual_gen
             code, data = self._post_generate({
                 "raw_input": "Create cinematic portrait prompt",
                 "preset": "creative",
@@ -656,7 +724,7 @@ class TestApiGenerateAndSecurity(unittest.TestCase):
                 self.assertEqual(data["target_architecture"], "standard_5pillar")
                 self.assertIn("## 1. Role & Expertise", data["rendered"]["markdown"])
 
-    def test_api_generate_cli_injects_conditional_architecture_rules(self):
+    def test_api_generate_cli_injects_conditional_architecture_rules_for_all_8(self):
         mock_proc = MagicMock(
             returncode=0,
             stdout=json.dumps({
@@ -670,12 +738,14 @@ class TestApiGenerateAndSecurity(unittest.TestCase):
             stderr="",
         )
         cases = [
-            ("openai_reasoning", ("think step-by-step", "chain-of-thought", "<thinking>")),
-            ("claude_fable_5_2", ("definition-of-done", "ownership", "always/never")),
-            ("claude_sonnet_4_6", ("all-caps", "context")),
-            ("claude_opus_4_6", ("all-caps", "context")),
-            ("gemini_4_neon", ("context-first", "1m")),
-            ("gemini_4_hydrogen", ("imperative", "thinking_level")),
+            ("standard_5pillar", ("universal 5-pillar", "human readability")),
+            ("openai_gpt", ("instructions-first", "human readability")),
+            ("claude_anthropic", ("all-caps", "context")),
+            ("gemini_structured", ("anti-hallucination", "reference context")),
+            ("openai_reasoning", ("think step-by-step", "chain-of-thought", "goal-first")),
+            ("deepseek_r1", ("think step-by-step", "zero-shot")),
+            ("coding_agent", ("surgical diffs", "cli verification")),
+            ("visual_gen", ("visual descriptors", "aspect ratio")),
         ]
         for arch_id, expected_tokens in cases:
             with patch.object(server, "probe_antigravity_cli", return_value={"available": True, "path": "C:\\fake\\agy.exe", "version": "2.0"}), \
@@ -762,6 +832,24 @@ class TestApiGenerateAndSecurity(unittest.TestCase):
             spec_text = f.read()
         self.assertIn("('prompt_catalog.js', '.')", spec_text)
         self.assertIn("'prompt_catalog'", spec_text)
+        self.assertIn("'_cffi_backend'", spec_text)
+
+    def test_preset_alias_and_indonesian_cot_stripping_parity(self):
+        self.assertEqual(prompt_catalog.resolve_preset_id("coding"), "code_architecture")
+        self.assertEqual(prompt_catalog.resolve_preset_id("visual"), "creative_visual")
+
+        indo_cot = (
+            "1. Analisis arsitektur layanan.\n"
+            "Protokol Penalaran: uraikan alur penalaran secara sistematis langkah demi langkah (Chain-of-Thought) untuk memvalidasi asumsi.\n"
+            "2. Sajikan solusi final."
+        )
+        cleaned = prompt_catalog.strip_cot_directives(indo_cot)
+        self.assertNotIn("Protokol Penalaran", cleaned)
+        self.assertNotIn("langkah demi langkah", cleaned.lower())
+        self.assertNotIn("chain-of-thought", cleaned.lower())
+        self.assertNotIn("()", cleaned)
+        self.assertIn("1. Analisis arsitektur layanan.", cleaned)
+        self.assertIn("2. Sajikan solusi final.", cleaned)
 
 
 if __name__ == "__main__":

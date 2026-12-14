@@ -329,7 +329,8 @@ def run_all_tests():
 
     # 10.5 Subprocess timeout and error_type differentiation in handle_api_test
     import unittest.mock as mock
-    with mock.patch("subprocess.run", side_effect=server.subprocess.TimeoutExpired(cmd=["agy"], timeout=120)):
+    with mock.patch("server.probe_antigravity_cli", return_value={"available": True, "path": "agy.exe", "version": "1.5.30"}), \
+         mock.patch("subprocess.run", side_effect=server.subprocess.TimeoutExpired(cmd=["agy"], timeout=120)):
         test_payload = json.dumps({"prompt": "Uji timeout"}).encode('utf-8')
         raw_req = f"POST /api/test HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {len(test_payload)}\r\n\r\n"
         status_code, headers, body_bytes = execute_mock_request(raw_req + test_payload.decode('utf-8'))

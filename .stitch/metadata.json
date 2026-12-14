@@ -1,0 +1,33 @@
+{
+  "projectId": "631723933925719259",
+  "projectResource": "projects/631723933925719259",
+  "title": "Prompt Builder Studio v4.0 Redesign",
+  "designSystem": {
+    "assetId": "844901061706487133",
+    "name": "assets/844901061706487133",
+    "displayName": "Obsidian Workbench",
+    "version": "2",
+    "colorMode": "DARK",
+    "roundness": "ROUND_EIGHT",
+    "customColor": "#6366f1",
+    "overridePrimaryColor": "#6366f1",
+    "overrideSecondaryColor": "#10b981",
+    "overrideTertiaryColor": "#38bdf8",
+    "overrideNeutralColor": "#0b0d14",
+    "headlineFont": "INTER",
+    "bodyFont": "INTER",
+    "labelFont": "JETBRAINS_MONO"
+  },
+  "screens": [
+    {
+      "screenId": "f2d3312a681741dca96658f692ccb368",
+      "name": "projects/631723933925719259/screens/f2d3312a681741dca96658f692ccb368",
+      "title": "PromptBuilder v4.0 — Desktop AI Prompt Studio",
+      "deviceType": "DESKTOP",
+      "width": 2560,
+      "height": 2048,
+      "htmlFile": "projects/631723933925719259/files/46fd662649a24090ace58ab94f634a7f",
+      "screenshotFile": "projects/631723933925719259/files/5773a2078fea4a9ca7161e63e34764f3"
+    }
+  ]
+}

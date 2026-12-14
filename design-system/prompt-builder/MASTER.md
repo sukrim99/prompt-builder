@@ -1,4 +1,4 @@
-# Design System Master File — Prompt Builder Desktop Studio v3.0
+# Design System Master File — Prompt Builder Desktop Studio v4.0
 
 > **LOGIC:** When building a specific page, first check `design-system/pages/[page-name].md`.
 > If that file exists, its rules **override** this Master file.
@@ -7,8 +7,8 @@
 ---
 
 **Project:** prompt-builder  
-**Version:** v3.0 Desktop Studio (Zero-CDN Offline Architecture)  
-**Design References:** Linear (`linear.app/DESIGN.md`) + Raycast (`raycast/DESIGN.md`)  
+**Version:** v4.0 Desktop Studio (Zero-CDN Offline Architecture)  
+**Design References:** Stitch Obsidian Workbench (`assets/844901061706487133`, `projects/631723933925719259`) + Linear / Raycast  
 **Category:** Native Windows 11 Desktop IDE Workbench — 5-Pillar AI Prompt Engineering Studio  
 **Source Token File:** `tokens.css` (Themeable via `:root` Dark Studio default & `[data-theme="light"]` Light Studio)
 
@@ -18,89 +18,80 @@
 
 ### 1. Dual-Theme Token Architecture (`tokens.css`)
 
-All UI surfaces, borders, inks, and semantic states are defined strictly via CSS custom properties in `tokens.css`. Zero external CDNs or utility frameworks are loaded.
+All UI surfaces, borders, inks, Markdown Reader typography, and semantic states are defined strictly via CSS custom properties in `tokens.css`. Zero external CDNs or utility frameworks are loaded.
 
-#### Dark Studio (Default `:root`)
+#### Dark Studio (Default `:root` — Stitch Obsidian Workbench)
 
 | Role | Hex / Value | CSS Variable | Usage |
 |------|-------------|--------------|-------|
-| App Canvas | `#09090b` | `--bg-canvas` | Deep Obsidian workbench canvas |
-| Surface 1 | `#0f0f12` | `--bg-surface-1` | 48px Command Titlebar, Docked Left Rail, Right Output Pane |
-| Surface 2 | `#141418` | `--bg-surface-2` | Studio panels, cards, titlebar controls, dropdown menus |
-| Surface 3 | `#1b1b21` | `--bg-surface-3` | Secondary buttons, micro badges, version tags |
-| Inset / Code | `#0b0b0e` | `--bg-inset` / `--bg-code` | Textareas, search inputs, Master Prompt & Sandbox code canvas |
-| Hairline Border | `#23252a` | `--border-hairline` | Universal 1px panel, card, and pane divider borders |
-| Strong Border | `#34363d` | `--border-strong` | Hover / elevated control borders |
-| Ink Primary | `#f4f4f6` | `--ink` | Primary headings, body copy, code content (>14:1 contrast) |
-| Ink Secondary | `#a1a1aa` | `--ink-secondary` | Labels, preset rows, secondary actions (>7:1 contrast) |
-| Ink Muted | `#8e929b` | `--ink-muted` | Eyebrows, hints, counters, metadata (>=5.5:1 contrast) |
-| Accent Indigo | `#6366f1` | `--accent` | Brand mark, focus rings, active tabs, primary CTA |
-| Emerald | `#10b981` / `#047857` | `--emerald` / `--emerald-btn` | Ready CLI status, high quality meter, Copy Prompt CTA |
-| Amber | `#f59e0b` | `--amber` | Locked pillar highlight, CLI fallback warning |
+| App Canvas | `#0b0d14` | `--bg-canvas` | Deep Obsidian workbench canvas |
+| Surface 1 | `#111420` | `--bg-surface-1` | 52px Command Header, Input & Output Cards, Slide-Over Drawer |
+| Surface 2 | `#161b2a` | `--bg-surface-2` | Popovers, overflow menus, elevated interactive containers |
+| Surface 3 | `#1d2233` | `--bg-surface-3` | Secondary controls, segmented tracks, version pills |
+| Inset / Code | `#0a0c12` | `--bg-inset` / `--bg-code` | Idea textarea, raw Markdown editor, Sandbox output |
+| Markdown Reader | `#0c0f17` | `--bg-reader` | Formatted Markdown Reader preview canvas |
+| Hairline Border | `#1f2536` | `--border-hairline` | Universal 1px panel, card, and divider borders |
+| Strong Border | `#333c54` | `--border-strong` | Hover / elevated control borders |
+| Ink Primary | `#eef0f8` | `--ink` | Primary headings, body copy, reader content (>14:1 contrast) |
+| Ink Secondary | `#a4adc4` | `--ink-secondary` | Labels, preset rows, secondary actions (>7:1 contrast) |
+| Ink Muted | `#8b94ad` | `--ink-muted` | Eyebrows, hints, counters, metadata (>=5.5:1 contrast) |
+| Accent Indigo | `#6366f1` / `#4f46e5` | `--accent` / `--accent-btn` | Brand mark, focus rings, active tabs, primary `Racik Prompt` CTA |
+| Emerald | `#10b981` / `#047857` | `--emerald` / `--emerald-btn` | Ready CLI pill, high quality meter, primary `Salin` CTA |
+| Sky / Cyan | `#38bdf8` | `--cyan` | Target AI badge, model hints |
+| Amber | `#f59e0b` | `--amber` | Locked pillar highlight, CoT-stripped reasoning badge, fallback status |
 | Rose | `#ef4444` | `--rose` | Guardrail alerts, destructive actions, low quality meter |
 
 #### Light Studio (`[data-theme="light"]`)
 
 | Role | Hex / Value | CSS Variable | Usage |
 |------|-------------|--------------|-------|
-| App Canvas | `#f6f7f9` | `--bg-canvas` | Crisp cool-gray studio canvas |
-| Surface 1 & 2 | `#ffffff` | `--bg-surface-1` / `--bg-surface-2` | Titlebar, sidebar, studio panels, cards |
-| Surface 3 | `#eef0f4` | `--bg-surface-3` | Secondary buttons, tags, subtle chips |
-| Inset / Code | `#f9fafb` | `--bg-inset` / `--bg-code` | Textareas, search input, code editor canvas |
-| Hairline Border | `#e2e4e9` | `--border-hairline` | 1px dividers and card boundaries |
-| Strong Border | `#cbd0d8` | `--border-strong` | Hovered control borders |
-| Ink Primary | `#111318` | `--ink` | High-contrast primary copy (>16:1 contrast) |
-| Ink Secondary | `#4b5262` | `--ink-secondary` | Secondary labels and rows (>7.5:1 contrast) |
-| Ink Muted | `#5c6475` | `--ink-muted` | Eyebrows, metadata, placeholders (>=5.3:1 contrast) |
-| Accent Indigo | `#4f46e5` | `--accent` | Primary CTA, active pills, focus-visible ring |
-| Emerald / Amber / Rose | `#059669` / `#b45309` / `#dc2626` | `--emerald` / `--amber` / `--rose` | Semantic telemetry with WCAG AA ink counterparts |
+| App Canvas | `#f5f7fb` | `--bg-canvas` | Crisp cool-gray studio canvas |
+| Surface 1 & 2 | `#ffffff` | `--bg-surface-1` / `--bg-surface-2` | Header, cards, drawer, menus |
+| Surface 3 | `#eef1f6` | `--bg-surface-3` | Segmented tracks, tags, subtle chips |
+| Inset / Reader | `#f8fafc` / `#fcfdff` | `--bg-inset` / `--bg-reader` | Textareas, formatted Markdown Reader surface |
+| Hairline Border | `#e2e6ef` | `--border-hairline` | 1px dividers and card boundaries |
+| Ink Primary | `#0f172a` | `--ink` | High-contrast primary copy (>16:1 contrast) |
+| Ink Secondary | `#475569` | `--ink-secondary` | Secondary labels and rows (>7:1 contrast) |
+| Ink Muted | `#5b667a` | `--ink-muted` | Eyebrows, metadata, placeholders (>=5.3:1 contrast) |
 
 ### 2. Native Offline Typography (Zero Google Fonts)
 
-- **UI Sans:** `--font-sans: 'Segoe UI Variable', 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;` with `font-feature-settings: "calt" 1, "kern" 1, "liga" 1, "ss03" 1;`
-- **Monospace / Prompt Code:** `--font-mono: 'Cascadia Code', 'JetBrains Mono', 'Consolas', ui-monospace, monospace;` with ligatures enabled.
-- **Instant Cold Start:** Zero network requests for fonts, CSS, or icon packs.
+- **UI & Reader Sans:** `--font-sans: 'Segoe UI Variable', 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;`
+- **Monospace / Raw Prompt / Telemetry:** `--font-mono: 'Cascadia Code', 'JetBrains Mono', 'Consolas', ui-monospace, monospace;` with `font-variant-numeric: tabular-nums` on word/token counters.
 
 ### 3. Self-Contained SVG Icon System (`icons.js`)
 
-- Pure 24x24 vector stroke icons (`stroke-width="1.75"`, `stroke-linecap="round"`, `stroke-linejoin="round"`).
-- Exposes `window.PB_ICONS`, `window.renderIcon()`, and drop-in `window.lucide.createIcons({ root })` supporting in-place SVG updates while preserving `id`, `class`, and `data-lucide`.
-- Zero emojis as UI icons anywhere in HTML, CSS, or JS.
+- Pure 24x24 vector stroke icons (`stroke-width="1.75"`). Zero emojis as UI icons.
 
-### 4. Spacing, Radii & Motion
+### 4. Layout & Component Specifications (v4.0 Spacious 2-Column Studio)
 
-- **Spacing Scale:** `4px` base (`--space-1: 4px`, `--space-2: 8px`, `--space-3: 12px`, `--space-4: 16px`, `--space-5: 20px`, `--space-6: 24px`).
-- **Radii:** `--radius-xs: 4px` (keycaps, lock badges), `--radius-sm: 6px` (controls, sidebar rows), `--radius-md: 8px` (buttons, pillar cards, code blocks), `--radius-lg: 10px` (studio panels), `--radius-pill: 9999px` (status pills, chips).
-- **Motion:** `--ease: cubic-bezier(0.16, 1, 0.3, 1)`, durations `120ms / 160ms / 240ms`, strictly honoring `@media (prefers-reduced-motion: reduce)`.
-
----
-
-## Layout & Component Specifications (3-Zone Desktop IDE Workbench)
-
-### 1. Fixed 48px Command Titlebar (`.titlebar`)
-- **Left Cluster:** Sidebar toggle (`#btnHistoryDrawer` + `#historyCountBadge`), Brand mark + `PromptBuilder` + `Studio v3.0` + `#desktopModeBadge` (revealed inside pywebview desktop mode), and live Antigravity CLI telemetry pill (`#cliStatusBadge`).
-- **Right Cluster:** AI Engine provider selector (`#apiProvider`), conditional Cloud API key input (`#apiKeyContainer`), model ID input (`#modelInputContainer`), CLI refresh button, and Dark/Light Studio theme toggle (`#btnThemeToggle`).
-
-### 2. Three-Zone Full-Height Workbench (`.workbench`, `calc(100vh - 48px)`)
-- **Zone 1 — Left Rail (`#historyDrawer`, `268px`):**
-  - Docked collapsible sidebar on desktop (`>= 1100px`) with zero dimming overlay; smooth slide-over drawer + `#historyBackdrop` on narrow viewports (`< 1100px`).
-  - Houses Domain Preset list (`.preset-chip`), Quick Examples 2x2 grid, and Searchable Prompt History (`#historySearchInput` + `#historyList`).
-- **Zone 2 — Center Builder Pane (`.pane-builder`, `flex: 1`, independently scrollable):**
-  - Raw Concept Studio (`#rawInput`), Raycast `.keycap` shortcuts, Smart Ambiguity Chips (`#ambiguityChipsContainer`), 4-column Control Matrix (`#presetSelect`, `#outputLang`, `#reasoningMode`, `#outputFormatMode`), Density selector (`#promptConciseness`), and Primary CTA (`#btnGenerate`).
-  - 5-Pillar Architectural Editor (`#cardPillarRole`..`Output`) with 3px semantic left accent stripes, single-pillar regenerate (`#btnRegen*`), and amber lock state (`#btnLock*`, `#badgeLock*`, `.pillar-card-locked`).
-- **Zone 3 — Right Output & Sandbox Pane (`.pane-output`, `44%`, `min-width: 400px`, independently scrollable):**
-  - Live Compiled Master Prompt with quality meter (`#qualityBadge`, `#qualityBar`, `#qualityDiagnostics`), format pills (`Markdown` / `XML` / `Plain`), Clean vs Breakdown tabs, action toolbar (`Salin`, `Buka di AI`, `Simpan`, `.MD`, `Uji AI`), AI Tips banner (`#aiTipsBox`), and Integrated Sandbox Execution + Auto-Repair panel (`#testResultSection`).
+1. **Single-Row Sticky Header (`.titlebar`, `52px`)**:
+   - Left: History Drawer button (`#btnHistoryDrawer` + `#historyCountBadge`), Domain Presets Drawer button (`#btnPresetsDrawer`), Brand mark + `PromptBuilder` + `Studio v4.0` + `#desktopModeBadge`.
+   - Right: One consolidated Engine Status pill (`#cliStatusBadge` / `#btnEngineMenu`) triggering `#enginePopover` (`#apiProvider`, `#apiKeyContainer`, `#modelInputContainer`, refresh CLI) + Dark/Light toggle (`#btnThemeToggle`). Zero duplicate controls.
+2. **Slide-Over Drawer (`#historyDrawer` + `#historyBackdrop`, hidden by default)**:
+   - Opens on header button click or `Ctrl+H`; houses segmented tabs (`Riwayat` | `Preset Domain`) with search, 20 categorized domain presets, and searchable prompt history. `Escape` closes and restores focus.
+3. **2-Column Spacious Workspace (`.workbench` — `45%` Left Input | `55%` Right Output)**:
+   - **Left Input Card (`.pane-builder`)**:
+     - Header: `Ide Prompt`, active domain badge (`#activeDomainPill`), `Contoh ▾` quick-examples dropdown, `Bersihkan`.
+     - Spacious `#rawInput` textarea.
+     - 1 compact core row (`#targetArchSelect` with 8 popular AI targets, `#outputLang`, `#btnToggleAdvanced` with active badge) + compact 1-line `#archHintBar`.
+     - Collapsible `#advancedSettingsPanel` (closed by default): Domain (`#presetSelect`), Reasoning (`#reasoningMode`), Kepadatan (`#promptConciseness`), Kedalaman CLI (`#cliEffortLevel`), Personalisasi (`#customAudience`, `#customTone`, `#userProfileInput`, `#customConstraintsInput`), and Saran Konteks (`#ambiguityChipsContainer`).
+     - Always-visible full-width **`Racik Prompt`** (`#btnGenerate`) directly below.
+   - **Right Output & Markdown Reader Card (`.pane-output`)**:
+     - Single-row header: Active Target AI pill (`#activeArchBadge`) + Source badge (`#outputSourceBadge`); Format Switcher (`MD | XML | Teks` — ONLY here), View Switcher (`Hasil | 5 Pilar`), Primary emerald `Salin` (`#btnCopyPrompt`), and `•••` secondary actions menu (`Simpan`, `Unduh .MD`, `Buka di AI`, `Perluas`, `Uji AI`).
+     - 85%+ Reading Body:
+       - `Hasil` tab: Safe zero-dep **Markdown Reader** (`#markdownPreview`) by default with subtle `Pratinjau | Edit Mentah` toggle revealing `#finalPromptOutput` (always preserving raw Markdown underneath for Copy/`.MD`/Uji AI).
+       - `5 Pilar` tab: Full interactive 5-Pillar Editor (`#blockRole..Output`) with Pillar Locking and Per-Pillar Regeneration.
+     - Slim 1-line footer: `#qualityBadge`, `#wordCountBadge`, `#tokenEstimateBadge`, and `#outputStatusNote`.
+     - Contextual `#aiTipsBox` and `#testResultSection` (Sandbox Test + Auto-Repair).
 
 ---
 
-## Pre-Delivery Verification Checklist (`ui-ux-pro-max` + `web-design-guidelines`)
+## Pre-Delivery Verification Checklist
 
-- [x] Zero external CDN URLs (`index.html`, `tokens.css`, `styles.css`, `icons.js`)
-- [x] Dual theme Dark Studio (default) + Light Studio toggle persisted in `prompt_builder_theme_v1` with anti-flash `<head>` initializer
+- [x] Zero external CDN URLs (`index.html`, `styles.css`, `tokens.css`, `icons.js`, `prompt_catalog.js`)
+- [x] Dual theme Dark Studio (default) + Light Studio persisted in `prompt_builder_theme_v1`
 - [x] Pure SVG vector icons only (`icons.js`), zero emojis as UI icons
-- [x] `cursor: pointer` on all interactive buttons, selects, chips, and tabs
-- [x] Text contrast >= 4.5:1 WCAG AA in both Dark and Light Studio themes
-- [x] Visible `:focus-visible` ring (`2px solid var(--accent)`, `outline-offset: 2px`)
-- [x] `@media (prefers-reduced-motion: reduce)` enforced in `styles.css`
-- [x] Clean desktop proportions at `960px`, `1280px`, `1440px` with zero horizontal overflow
-- [x] All 30 CommonJS `module.exports` in `app.js` and all automated test suites preserved 100%
+- [x] Scoped compositor-friendly CSS transitions (zero `transition: all`)
+- [x] XSS-safe Markdown Reader (HTML-escaped before formatting; `javascript:`/`data:` URLs blocked)
+- [x] WCAG 2.2 AA contrast >= 4.5:1, >= 24x24px targets, `:focus-visible`, `Escape` + focus restore on drawers/menus
