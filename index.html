@@ -518,6 +518,86 @@
             </div>
           </div>
 
+          <!-- Collapsible Personalization & Style Controls -->
+          <details id="personalizationPanel" class="personalization-panel">
+            <summary class="personalization-summary">
+              <span class="personalization-summary-left">
+                <i data-lucide="sliders" class="icon icon--xs icon-indigo"></i>
+                <span>Personalisasi &amp; Gaya Prompt</span>
+              </span>
+              <span class="personalization-summary-right">
+                <span id="personalizationBadge" class="arch-badge arch-badge--indigo">Default</span>
+                <i data-lucide="chevron-down" class="icon icon--xs icon-muted personalization-chevron"></i>
+              </span>
+            </summary>
+
+            <div class="personalization-body">
+              <div class="personalization-grid">
+                <div class="control-cell">
+                  <label for="customAudience" class="control-label">Target Audiens</label>
+                  <input
+                    id="customAudience"
+                    type="text"
+                    placeholder="Contoh: Engineer senior, klien UMKM, pemula..."
+                    class="control-input"
+                    oninput="handlePersonalizationChange()"
+                  />
+                </div>
+
+                <div class="control-cell">
+                  <label for="customTone" class="control-label">Tone / Gaya Bahasa</label>
+                  <select id="customTone" onchange="handlePersonalizationChange()" class="control-select">
+                    <option value="">Otomatis (Sesuai Konteks)</option>
+                    <option value="direct_sharp">Lugas, Tajam &amp; To-the-Point</option>
+                    <option value="conversational">Natural, Hangat &amp; Percakapan</option>
+                    <option value="academic_rigorous">Akademis, Objektif &amp; Kritis</option>
+                    <option value="executive">Eksekutif &amp; Strategis</option>
+                    <option value="creative_persuasive">Kreatif &amp; Persuasif</option>
+                    <option value="socratic_mentor">Sokratik &amp; Membimbing</option>
+                  </select>
+                </div>
+
+                <div class="control-cell">
+                  <label for="cliEffortLevel" class="control-label">Kedalaman CLI (--effort)</label>
+                  <select id="cliEffortLevel" onchange="handlePersonalizationChange()" class="control-select">
+                    <option value="medium" selected>Seimbang (Rekomendasi)</option>
+                    <option value="high">Mendalam &amp; Sangat Personal</option>
+                    <option value="low">Cepat (Ringkas)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="personalization-fields">
+                <div class="control-cell">
+                  <label for="userProfileInput" class="control-label">Profil &amp; Preferensi Personal</label>
+                  <textarea
+                    id="userProfileInput"
+                    rows="2"
+                    placeholder="Ceritakan konteks/gaya Anda (mis: Saya praktisi QS/Sains Data, suka penjelasan pakai analogi dulu, tanpa basa-basi, pakai istilah praktis)..."
+                    class="personalization-textarea"
+                    oninput="handlePersonalizationChange()"
+                  ></textarea>
+                </div>
+
+                <div class="control-cell">
+                  <label for="customConstraintsInput" class="control-label">Batasan Khusus Tambahan</label>
+                  <input
+                    id="customConstraintsInput"
+                    type="text"
+                    placeholder="Contoh: Maks 300 kata, sertakan contoh nyata, dilarang pakai jargon marketing..."
+                    class="control-input"
+                    oninput="handlePersonalizationChange()"
+                  />
+                </div>
+              </div>
+
+              <div class="personalization-footer">
+                <span class="personalization-hint">Pengaturan ini tersimpan otomatis dan disuntikkan ke setiap prompt yang diracik.</span>
+                <button type="button" onclick="resetPersonalization()" class="text-link-btn">Reset Personalisasi</button>
+              </div>
+            </div>
+          </details>
+
           <!-- Density Selector & Primary Generate CTA -->
           <div class="action-bar">
             <div class="density-control">

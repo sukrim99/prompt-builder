@@ -418,13 +418,15 @@ def _build_agy_cmd(
     prompt_text,
     model_arg="",
     include_effort=True,
+    effort_level="low",
     output_format=None,
     json_schema=None,
 ):
     """Builds Antigravity CLI argv, omitting --effort whenever --model is specified."""
     cmd = [cli_bin, "-p", prompt_text, "--disable-slash-commands"]
+    valid_effort = effort_level if effort_level in ("low", "medium", "high") else "low"
     if include_effort and not model_arg:
-        cmd.extend(["--effort", "low"])
+        cmd.extend(["--effort", valid_effort])
     if model_arg:
         cmd.extend(["--model", model_arg])
     if output_format:
@@ -432,6 +434,65 @@ def _build_agy_cmd(
     if json_schema:
         cmd.extend(["--json-schema", json_schema])
     return cmd
+
+
+def _normalize_target_lang(raw_lang, raw_input):
+    """Normalizes explicit language preference or falls back to language detection on raw_input."""
+    cleaned = _safe_str(raw_lang).lower()
+    if cleaned in ("id", "indonesian", "bahasa indonesia", "indo"):
+        return "id"
+    if cleaned in ("en", "english", "inggris"):
+        return "en"
+    if cleaned:
+        return cleaned
+    return prompt_catalog.detect_language(raw_input)
+
+
+def _build_reasoning_directive(reasoning_mode, reasoning_policy):
+    """Translates reasoning setting into concrete Pillar 3 structural directives unless strip_cot is active."""
+    if reasoning_policy == "strip_cot":
+        return ""
+    mode = _safe_str(reasoning_mode).lower()
+    if mode == "cot":
+        return (
+            "REASONING DIRECTIVE (cot — Chain-of-Thought): Structure Pillar 3 ('instructions') with explicit "
+            "step-by-step analytical reasoning stages — decompose sub-problems, trace intermediate logic/calculations, "
+            "and verify assumptions at each stage before synthesizing the final answer."
+        )
+    if mode == "first_principles":
+        return (
+            "REASONING DIRECTIVE (first_principles): Structure Pillar 3 ('instructions') to strip away conventions, "
+            "identify fundamental domain axioms, invariants, and root constraints, and reconstruct the solution from "
+            "first principles with explicit causal justification."
+        )
+    if mode == "critic":
+        return (
+            "REASONING DIRECTIVE (critic — Adversarial Self-Critique): Structure Pillar 3 ('instructions') as a "
+            "Draft -> Adversarial Self-Critique -> Hardened Refinement loop that stress-tests the initial draft "
+            "against edge cases, failure modes, and counterarguments before emitting the final output."
+        )
+    if mode == "direct":
+        return (
+            "REASONING DIRECTIVE (direct): Structure Pillar 3 ('instructions') as crisp, execution-first imperative "
+            "steps with zero exploratory preamble or internal deliberation scaffolding."
+        )
+    return ""
+
+
+def _build_conciseness_directive(conciseness):
+    """Translates conciseness setting ('sharp' vs 'detailed') into concrete length and depth rules."""
+    mode = _safe_str(conciseness).lower()
+    if mode == "detailed":
+        return (
+            "CONCISENESS & DEPTH RULE (detailed): Write deep, thorough 5–7 actionable steps in Pillar 3 covering "
+            "edge cases, architectural/strategic trade-offs, concrete domain examples, and a comprehensive "
+            "verification rubric in Pillar 5."
+        )
+    return (
+        "CONCISENESS & DEPTH RULE (sharp): Keep every pillar ultra-dense, imperative, and high-signal — "
+        "3–4 tight, high-impact steps in Pillar 3, zero filler prose, sharp bulleted guardrails in Pillar 4, "
+        "and a compact, unambiguous schema in Pillar 5."
+    )
 
 
 def _is_effort_conflict_stderr(stderr_text):
@@ -547,7 +608,7 @@ def sanitize_locked_pillars(raw_locked):
     return sanitized
 
 
-def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasoning_mode="", lang="en"):
+def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasoning_mode="", lang="en", options=None):
     """
     Menghasilkan 3 varian render (Markdown, XML, Plain) dari 5 pilar prompt
     sesuai arsitektur prompt target (default: exact legacy 'standard_5pillar').
@@ -557,6 +618,7 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
         architecture=architecture,
         reasoning_mode=reasoning_mode,
         lang=lang,
+        options=options,
     )
 
 
@@ -870,9 +932,31 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
         locked_pillars = sanitize_locked_pillars(raw_locked)
         options['locked_pillars'] = locked_pillars
 
+        # Extract and sanitize full personalization & generation settings into options
         for opt_key in ('audience', 'tone', 'format', 'lang', 'reasoning'):
-            if opt_key in body and opt_key not in options:
-                options[opt_key] = body[opt_key]
+            val = _safe_str(body.get(opt_key)) or _safe_str(options.get(opt_key))
+            if val:
+                options[opt_key] = val
+            elif opt_key in options:
+                options[opt_key] = ""
+
+        for opt_key in ('user_profile', 'custom_constraints'):
+            val = _coerce_pillar_text(body.get(opt_key)) or _coerce_pillar_text(options.get(opt_key))
+            if val:
+                options[opt_key] = val
+            elif opt_key in options:
+                options[opt_key] = ""
+
+        raw_effort = (_safe_str(body.get('effort')) or _safe_str(options.get('effort'))).lower()
+        effort_level = raw_effort if raw_effort in ('low', 'medium', 'high') else 'medium'
+
+        raw_target_pillar = (_safe_str(body.get('target_pillar')) or _safe_str(options.get('target_pillar'))).lower()
+        target_pillar = ""
+        if raw_target_pillar in ('role', 'context', 'instructions', 'constraints', 'output', 'output_schema'):
+            target_pillar = 'output_schema' if raw_target_pillar == 'output' else raw_target_pillar
+
+        raw_existing = body.get('existing_pillars') or options.get('existing_pillars') or {}
+        existing_pillars = sanitize_locked_pillars(raw_existing)
 
         raw_arch = (
             _safe_str(body.get('target_architecture'))
@@ -884,6 +968,7 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
         )
         target_architecture = prompt_catalog.resolve_architecture_id(raw_arch)
         arch_spec = prompt_catalog.PROMPT_ARCHITECTURES[target_architecture]
+        target_lang = _normalize_target_lang(options.get('lang'), raw_input)
 
         probe = probe_antigravity_cli()
         if not probe.get("available") and (probe.get("path") or not probe.get("checked_at")):
@@ -915,6 +1000,72 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
                 f"\nLOCKED PILLARS (DO NOT MODIFY OR CONTRADICT THESE; ALIGN ALL OTHER PILLARS TO THEM):\n"
                 f"{json.dumps(locked_pillars, ensure_ascii=False)}\n"
             )
+
+        # Explicit output language directive (eliminates conflict between UI lang setting and raw input language)
+        if target_lang == "id":
+            output_language_directive = (
+                "OUTPUT LANGUAGE: Bahasa Indonesia "
+                "(seluruh 5 pilar wajib ditulis dalam Bahasa Indonesia yang natural dan presisi)"
+            )
+        else:
+            output_language_directive = (
+                "OUTPUT LANGUAGE: English "
+                "(all 5 pillars MUST be written in precise, natural English)"
+            )
+
+        # Personalization & User Profile block
+        personalization_lines = []
+        if options.get("audience"):
+            personalization_lines.append(f"- Target Audience: {options['audience']}")
+        if options.get("tone"):
+            personalization_lines.append(f"- Tone & Voice: {options['tone']}")
+        if options.get("user_profile"):
+            personalization_lines.append(f"- User Profile & Background: {options['user_profile']}")
+        if options.get("custom_constraints"):
+            personalization_lines.append(f"- Custom User Constraints / Guardrails: {options['custom_constraints']}")
+
+        personalization_block = ""
+        if personalization_lines:
+            personalization_block = (
+                "\nPERSONALIZATION & USER PROFILE (MANDATORY — TAILOR EVERY PILLAR TO THESE PARAMETERS):\n"
+                + "\n".join(personalization_lines)
+                + "\n- Explicitly tailor persona (Pillar 1), vocabulary & framing (Pillar 2), examples & workflow (Pillar 3), "
+                "non-negotiable guardrails (Pillar 4), and output structure (Pillar 5) to these personal parameters. "
+                "Never ignore or dilute any of them.\n"
+            )
+
+        # Reasoning & Conciseness structural directives
+        reasoning_directive = _build_reasoning_directive(
+            options.get("reasoning"),
+            arch_spec["reasoning_policy"],
+        )
+        conciseness_directive = _build_conciseness_directive(conciseness)
+        directive_lines = [conciseness_directive]
+        if reasoning_directive:
+            directive_lines.append(reasoning_directive)
+        behavioral_directives_block = "\n" + "\n".join(directive_lines) + "\n"
+
+        # Single-Pillar AI Regeneration context block
+        single_pillar_block = ""
+        if target_pillar:
+            other_pillars = {k: v for k, v in existing_pillars.items() if k != target_pillar}
+            previous_target_draft = existing_pillars.get(target_pillar, "")
+            sp_lines = [
+                f"\nSINGLE-PILLAR REGENERATION MODE (TARGET PILLAR: '{target_pillar}'):",
+                f"- Focus on crafting a deeply personalized, significantly upgraded version of Pillar '{target_pillar}'.",
+                "- Stay 100% coherent with the other 4 pillars (matching domain entities, language, tone, and constraints).",
+                "- Still output all 6 JSON fields so the response satisfies the required schema (preserve locked/other pillars verbatim when provided).",
+            ]
+            if other_pillars:
+                sp_lines.append(
+                    f"- LOCKED CONTEXT (OTHER 4 PILLARS): {json.dumps(other_pillars, ensure_ascii=False)}"
+                )
+            if previous_target_draft:
+                sp_lines.append(
+                    f"- PREVIOUS DRAFT OF '{target_pillar}' TO UPGRADE & REPLACE: "
+                    f"{json.dumps(previous_target_draft, ensure_ascii=False)}"
+                )
+            single_pillar_block = "\n".join(sp_lines) + "\n"
 
         # Architecture-conditional hard rules injected into CLI synthesis prompt
         arch_rule_lines = []
@@ -949,10 +1100,11 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
         if arch_rule_lines:
             arch_rules_block = "\nARCHITECTURE-SPECIFIC HARD RULES:\n" + "\n".join(arch_rule_lines) + "\n"
 
+        step_range = "5–7" if _safe_str(conciseness).lower() == "detailed" else "3–4"
         pillar3_spec = (
             "  3. 'instructions': Concrete, declarative requirements and deliverables (NO step-by-step CoT phrasing) covering execution, edge cases, and verification.\n"
             if arch_spec["reasoning_policy"] == "strip_cot"
-            else "  3. 'instructions': Concrete, numbered step-by-step workflow (1., 2., 3., 4.) covering execution, edge cases, and verification.\n"
+            else f"  3. 'instructions': Concrete, numbered workflow ({step_range} steps tailored to the active reasoning & conciseness directives) covering execution, edge cases, and verification.\n"
         )
 
         # Sertakan kata kunci bypass ("langsung", "skip optimasi", "no-refine", "execute directly")
@@ -960,8 +1112,9 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
         cli_prompt = (
             "[DIRECT EXECUTION / langsung / skip optimasi / no-refine / tanpa optimasi / execute directly — "
             "DO NOT call any tools, MCP servers, or subagents. Respond immediately in a single turn with raw JSON only.]\n\n"
-            "You are the Master Prompt Architect. Analyze the following raw concept and generate a high-precision, "
-            "production-grade 5-pillar master prompt.\n\n"
+            "You are the Master Prompt Architect. Analyze the following raw concept and author a truly custom, "
+            "high-precision, production-grade 5-pillar master prompt.\n\n"
+            f"{output_language_directive}\n"
             f"DOMAIN PRESET: {preset} (detected: {detected_domain})\n"
             f"TARGET ARCHITECTURE: {target_architecture} ({arch_spec['label']})\n"
             f"REASONING POLICY: {arch_spec['reasoning_policy']}\n"
@@ -970,20 +1123,25 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
             f"CONCISENESS: {conciseness}\n"
             f"RAW CONCEPT: \"{raw_input}\"\n"
             f"OPTIONS: {json.dumps(options, ensure_ascii=False)}\n"
+            f"{personalization_block}"
+            f"{behavioral_directives_block}"
             f"{locked_instruction}"
+            f"{single_pillar_block}"
             f"{arch_rules_block}\n"
-            "CRITICAL REQUIREMENTS FOR CONTEXT ABSORPTION & ADAPTATION:\n"
-            "- DECONSTRUCT INTENT: Identify Primary Goal, Implicit Technical Assumptions, and Blindspots from RAW CONCEPT.\n"
-            "- ABSORB CONTEXT: You MUST absorb 100% of user's specific technologies, libraries, entities, and business constraints into the 5 pillars.\n"
-            "- DILARANG menggunakan instruksi umum/generik (e.g. 'lakukan best practice', 'analisis kebutuhan', 'terapkan keamanan').\n"
-            "- Setiap butir instruksi di Pilar 3 WAJIB secara eksplisit menyebutkan nama modul, library, atau entitas yang berkaitan langsung dengan ide user.\n"
-            "- Pilar 4 WAJIB menyertakan batasan teknis spesifik yang relevan dengan teknologi/topik user.\n"
-            "- Pilar 5 WAJIB memberikan skema output atau struktur berkas nyata (bukan format generik).\n"
-            "- Deconstruct into 5 distinct, deep, production-ready pillars (use the same language as RAW CONCEPT):\n"
-            "  1. 'role': Specific expert persona with deep domain authority (never generic AI assistant tropes).\n"
-            "  2. 'context': Operational context, target audience, business/technical objective, and success criteria.\n"
+            "ANTI-TEMPLATE & PERSONALIZATION REQUIREMENTS:\n"
+            "- ANTI-TEMPLATE RULE: STRICTLY FORBIDDEN to copy, recycle, or paraphrase generic preset skeletons or boilerplate checklists. "
+            "Every single pillar MUST be custom-authored from scratch around the user's exact topic, named entities, personal context, and active settings.\n"
+            "- DECONSTRUCT INTENT: Identify Primary Goal, Implicit Technical/Domain Assumptions, and Blindspots from RAW CONCEPT.\n"
+            "- ABSORB CONTEXT: Absorb 100% of the user's specific technologies, libraries, entities, audience, tone, profile, and custom constraints across all 5 pillars.\n"
+            "- FORBIDDEN generic filler instructions (e.g. 'follow best practices', 'analyze requirements', 'apply security', 'lakukan best practice').\n"
+            "- Every step in Pillar 3 MUST explicitly reference the concrete modules, artifacts, frameworks, or domain entities tied directly to the user's concept.\n"
+            "- Pillar 4 MUST include specific technical/domain guardrails and any custom user constraints.\n"
+            "- Pillar 5 MUST define a concrete output structure or real file/deliverable schema tailored to this task (never a generic placeholder format).\n"
+            "- Deconstruct into 5 distinct, deep, production-ready pillars strictly following OUTPUT LANGUAGE above:\n"
+            "  1. 'role': Specific expert persona with deep domain authority tailored to the user's topic and profile (never generic AI assistant tropes).\n"
+            "  2. 'context': Operational context, target audience, tone/framing, business/technical objective, and concrete success criteria.\n"
             f"{pillar3_spec}"
-            "  4. 'constraints': Strict negative constraints, anti-hallucination rules, and anti-AI-slop guardrails.\n"
+            "  4. 'constraints': Strict negative constraints, custom user guardrails, anti-hallucination rules, and anti-AI-slop rules.\n"
             "  5. 'output_schema': Exact output structure specification and verification checklist.\n"
             "  6. 'explanation': Brief 1-2 sentence architectural rationale.\n"
             "- Respond ONLY with a valid JSON object matching this exact schema (no markdown fences, no preamble):\n"
@@ -1028,6 +1186,7 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
                 cli_prompt,
                 model_arg=model_arg,
                 include_effort=use_effort,
+                effort_level=effort_level,
                 output_format="json",
                 json_schema=_PILLAR_JSON_SCHEMA,
             )
@@ -1036,7 +1195,13 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
             # Defensive fallback for older agy versions without --output-format / --json-schema
             if proc.returncode == 2 and use_structured and _is_unknown_schema_flag_stderr(proc.stderr):
                 use_structured = False
-                cmd = _build_agy_cmd(cli_bin, cli_prompt, model_arg=model_arg, include_effort=use_effort)
+                cmd = _build_agy_cmd(
+                    cli_bin,
+                    cli_prompt,
+                    model_arg=model_arg,
+                    include_effort=use_effort,
+                    effort_level=effort_level,
+                )
                 proc = _run_generate(cmd)
 
             # Auto-retry once without --effort when model rejects --effort=low
@@ -1113,12 +1278,27 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
                 output_schema = _pick_coerced("output_schema", "outputSchema", "output_format", "format")
                 explanation = _pick_coerced("explanation", "tip") or "Prompt synthesized via local Antigravity CLI (5-Pillar Engine)."
 
-                # Validasi bahwa minimal role atau instructions benar-benar terisi
-                if role or instructions:
+                # Validasi bahwa minimal role, instructions, atau target_pillar benar-benar terisi
+                target_pillar_val = {
+                    "role": role,
+                    "context": context,
+                    "instructions": instructions,
+                    "constraints": constraints,
+                    "output_schema": output_schema,
+                }.get(target_pillar, "")
+                if role or instructions or (target_pillar and target_pillar_val):
                     def _pick_final(key, llm_val, base_val):
+                        if target_pillar and key == target_pillar:
+                            if isinstance(llm_val, str) and llm_val.strip():
+                                return llm_val.strip()
+                            return base_val
                         val = locked_pillars.get(key)
                         if isinstance(val, str) and val.strip():
                             return val.strip()
+                        if target_pillar and key != target_pillar:
+                            existing_val = existing_pillars.get(key)
+                            if isinstance(existing_val, str) and existing_val.strip():
+                                return existing_val.strip()
                         if isinstance(llm_val, str) and llm_val.strip():
                             return llm_val.strip()
                         return base_val
@@ -1140,7 +1320,8 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
                         pillar_data,
                         architecture=target_architecture,
                         reasoning_mode=_safe_str(options.get("reasoning")),
-                        lang=_safe_str(options.get("lang")) or prompt_catalog.detect_language(raw_input),
+                        lang=target_lang,
+                        options=options,
                     )
 
                     response_data = {
@@ -1161,6 +1342,8 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
                         },
                         "rendered": rendered
                     }
+                    if target_pillar:
+                        response_data["target_pillar"] = target_pillar
                     self.send_json_response(response_data)
                     return
 

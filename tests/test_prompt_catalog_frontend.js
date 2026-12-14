@@ -632,10 +632,13 @@ test('app.js exports all 41 existing CommonJS symbols + toggleOutputExpand (42 t
     'normalizeAgyModelName',
     'getCliFallbackToastMessage',
     'toggleOutputExpand',
+    'getPersonalizationConfig',
+    'handlePersonalizationChange',
+    'resetPersonalization',
   ];
   const expectedExports = [...legacyExports, ...newExports];
   assert.strictEqual(legacyExports.length, 37, 'Legacy export list must stay at 37');
-  assert.strictEqual(Object.keys(app).length, 42, `Expected 42 exports (37 legacy + 5 new), got ${Object.keys(app).length}`);
+  assert.strictEqual(Object.keys(app).length, 45, `Expected 45 exports (37 legacy + 8 new), got ${Object.keys(app).length}`);
   for (const sym of expectedExports) {
     assert(Object.prototype.hasOwnProperty.call(app, sym), `Missing CommonJS export: ${sym}`);
   }
