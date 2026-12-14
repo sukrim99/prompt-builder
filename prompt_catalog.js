@@ -677,7 +677,7 @@
   function getAllDomainPresets() {
     const categoryOrder = Object.keys(DOMAIN_CATEGORIES);
     const list = Object.values(DOMAIN_CATALOG);
-    return list.toSorted((a, b) => {
+    return list.slice().sort((a, b) => {
       const idxA = categoryOrder.indexOf(a.category);
       const idxB = categoryOrder.indexOf(b.category);
       return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
@@ -1208,8 +1208,26 @@
     return formatSections(sections, fmt, 'master_prompt', '', '\n\n---\n\n');
   }
 
+  function extractContextField(contextText, labels) {
+    if (!contextText) return '';
+    const lines = String(contextText).split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      const stripped = lines[i].trim();
+      const low = stripped.toLowerCase();
+      for (let j = 0; j < labels.length; j += 1) {
+        const prefix = `${labels[j].toLowerCase()}:`;
+        if (low.startsWith(prefix)) {
+          const val = stripped.slice(prefix.length).trim().replace(/\.+$/, '');
+          if (val) return val;
+        }
+      }
+    }
+    return '';
+  }
+
   function renderArchitecturePrompt(archId, blocks, formatMode, options) {
     const opts = options && typeof options === 'object' ? options : {};
+    const rawBlocks = blocks && typeof blocks === 'object' ? blocks : {};
     const resolvedId = resolveArchitectureId(archId);
     const arch = PROMPT_ARCHITECTURES[resolvedId];
     const fmt = ['markdown', 'xml', 'plain'].includes(String(formatMode || '').trim().toLowerCase())
@@ -1227,6 +1245,13 @@
     if (!hasAnyBlock(nb)) {
       return fmt === 'xml' ? `<prompt architecture="${resolvedId}">\n</prompt>` : '';
     }
+
+    const userAudience = String(
+      opts.audience || rawBlocks.audience || extractContextField(nb.context, ['Target Audience', 'Audiens Target']) || ''
+    ).trim();
+    const userTone = String(
+      opts.tone || rawBlocks.tone || extractContextField(nb.context, ['Communication Tone', 'Nada Komunikasi']) || ''
+    ).trim();
 
     // Apply reasoningPolicy
     const policy = arch.reasoningPolicy || 'standard';
@@ -1249,12 +1274,12 @@
         const constraintsWithRationale = [
           conVal,
           isId
-            ? '- Alasan Guardrail: Batasan di atas menjaga akurasi faktual, konsistensi format, dan mencegah halusinasi di luar konteks.'
-            : '- Guardrail Rationale: These boundaries protect factual grounding, schema consistency, and zero hallucination beyond the provided context.',
+            ? '- Terapkan batasan di atas secara tenang dan berbasis alasan tanpa basa-basi.'
+            : '- Apply each constraint with calm clarity and rationale; rely on clean XML boundaries.',
         ].filter(Boolean).join('\n');
         const successCriteria = isId
-          ? 'Verifikasi sebelum menjawab: setiap klaim berakar pada <context>, instruksi dijalankan secara eksplisit dan tenang tanpa basa-basi, dan output cocok 100% dengan <output_format>.'
-          : 'Pre-flight verification: every claim is grounded in <context>, explicit instructions are followed calmly without filler, and the deliverable conforms 100% to <output_format>.';
+          ? 'Pastikan setiap klaim berakar pada <context>, seluruh batasan dipatuhi, dan keluaran sesuai <output_format>.'
+          : 'Verify every claim is grounded in <context>, constraints are honored, and output matches <output_format>.';
         return formatSections(
           [
             { md: '## Context (Grounding First)', tag: 'context', plain: 'CONTEXT (GROUNDING FIRST):', body: ctxVal },
@@ -1273,11 +1298,11 @@
 
       case 'claude_opus_4_6': {
         const adaptiveSynth = isId
-          ? 'Gunakan adaptive deep synthesis (effort="high"): bedah asumsi fundamental, bandingkan trade-off arsitektural utama, dan identifikasi risiko tersembunyi sebelum menyusun kesimpulan akhir.'
-          : 'Apply adaptive deep synthesis (effort="high"): examine first-principles assumptions, weigh major architectural trade-offs, and surface hidden failure modes before committing to the final synthesis.';
+          ? 'Gunakan adaptive thinking (effort="high"): bedah asumsi kunci, bandingkan trade-off utama, dan antisipasi mode kegagalan sebelum menyusun solusi final.'
+          : 'Use native adaptive thinking (effort="high"): weigh key trade-offs, surface hidden assumptions, and anticipate failure modes before finalizing.';
         const selfCritique = isId
-          ? 'Self-Critique Gate: Lakukan audit kritis terhadap draf solusi Anda (kelengkapan logika, celah edge-case, kepatuhan boundary guardrails) lalu sajikan hanya versi akhir yang telah terverifikasi.'
-          : 'Self-Critique Gate: Critically audit your draft synthesis for logical gaps, edge cases, and boundary-guardrail compliance, then emit only the refined, verified final deliverable.';
+          ? 'Audit draf secara mandiri untuk konsistensi logika, trade-off tersisa, dan kepatuhan Output Contract sebelum dikirim.'
+          : 'Run a quick self-critique pass for logical consistency, grounding accuracy, and Output Contract compliance before finalizing.';
         return formatSections(
           [
             { md: '## 1. Grounding Context', tag: 'grounding_context', plain: '1. GROUNDING CONTEXT:', body: ctxVal },
@@ -1301,11 +1326,11 @@
           roleVal ? `${isId ? 'Perspektif Kepemilikan:' : 'Ownership Lens:'} ${roleVal}` : '',
         ].filter(Boolean).join('\n\n');
         const ownershipContract = isId
-          ? 'Ambil kepemilikan penuh atas hasil akhir (end-to-end outcome ownership) lintas tugas long-horizon: dekomposisi sub-masalah secara mandiri, selesaikan ketergantungan nyata, dan laporkan asumsi penting tanpa berhenti di tengah jalan.'
-          : 'Take end-to-end outcome ownership across this long-horizon objective: decompose sub-tasks autonomously, resolve real dependencies, and surface critical trade-offs without stalling prematurely.';
+          ? '- Kepemilikan Penuh: Ambil tanggung jawab end-to-end atas hasil akhir secara mandiri.\n- Anti Early-Stop: Lanjutkan hingga seluruh Definition of Done terpenuhi tanpa berhenti prematur.'
+          : '- Full Outcome Ownership: Take end-to-end responsibility for the outcome without stalling.\n- Anti Early-Stop Rule: Persist through intermediate obstacles until the full Definition of Done is satisfied.';
         const verifyGate = isId
-          ? 'Verification Gate: Wajib validasi setiap kriteria Definition of Done secara empiris dan pastikan tidak ada celah fungsional atau pelanggaran scope sebelum menyerahkan hasil.'
-          : 'Verification Gate: Empirically validate every Definition of Done criterion and confirm zero functional gaps or scope violations before concluding.';
+          ? 'Verifikasi hasil end-to-end (uji, invarian, dan edge cases) secara empiris sebelum menutup tugas.'
+          : 'Empirically verify the end-to-end outcome (tests, invariants, edge cases) before concluding.';
         return formatSections(
           [
             { md: '## 1. Context & Rationale (The Why)', tag: 'context_and_why', plain: '1. CONTEXT & RATIONALE (THE WHY):', body: contextWhy },
@@ -1323,17 +1348,23 @@
       }
 
       case 'gemini_4_neon': {
+        const neonTask = [
+          isId
+            ? 'Berdasarkan konteks di atas secara ketat, jalankan tugas imperatif berikut (thinking_level="high"):'
+            : 'Based strictly on the grounding context above, execute the following imperative task (thinking_level="high"):',
+          appendDirective(instVal),
+        ].filter(Boolean).join('\n');
         const groundingRules = [
           conVal,
           isId
-            ? '- Grounding Policy (Gemini 4 Neon): Landaskan setiap klaim pada Grounding Context di atas; nyatakan data yang belum tersedia secara eksplisit alih-alih menebak.'
-            : '- Grounding Policy (Gemini 4 Neon): Anchor every claim strictly in the Grounding Context above; declare missing facts explicitly instead of guessing.',
+            ? '- Aturan Grounding: Jadikan Bagian 1 sebagai referensi utama; nyatakan data yang belum tersedia secara eksplisit.'
+            : '- Grounding Rule: Anchor every claim in Section 1 context and flag missing facts explicitly.',
         ].filter(Boolean).join('\n');
         return formatSections(
           [
             { md: '## 1. Grounding Context (1M Cache Prefix)', tag: 'grounding_context', plain: '1. GROUNDING CONTEXT (1M CACHE PREFIX):', body: ctxVal },
             { md: '## 2. System Persona & Scope', tag: 'system_persona', plain: '2. SYSTEM PERSONA & SCOPE:', body: roleVal },
-            { md: '## 3. Direct Imperative Task', tag: 'direct_task', plain: '3. DIRECT IMPERATIVE TASK:', body: appendDirective(instVal) },
+            { md: '## 3. Direct Imperative Task', tag: 'direct_task', plain: '3. DIRECT IMPERATIVE TASK:', body: neonTask },
             { md: '## 4. Grounding & Anti-Hallucination Rules', tag: 'grounding_rules', plain: '4. GROUNDING & ANTI-HALLUCINATION RULES:', body: groundingRules },
             { md: '## 5. Deterministic Output Schema', tag: 'output_schema', plain: '5. DETERMINISTIC OUTPUT SCHEMA:', body: outVal },
           ],
@@ -1346,8 +1377,8 @@
 
       case 'gemini_4_carbon': {
         const deepVerify = isId
-          ? 'Deep Verification Protocol (Gemini 4 Carbon): Evaluasi trade-off arsitektur, analisis failure modes, cek konsistensi lintas modul, dan validasi ketahanan jangka panjang sebelum menyusun spesifikasi final.'
-          : 'Deep Verification Protocol (Gemini 4 Carbon): Evaluate architectural trade-offs, map failure modes, cross-check cross-module consistency, and stress-test long-horizon resilience before finalizing.';
+          ? 'Protokol Verifikasi Mendalam (thinking_level="high"): Cek dependensi lintas komponen, evaluasi trade-off arsitektur, dan audit risiko kegagalan sebelum finalisasi.'
+          : 'Deep Verification Protocol (thinking_level="high"): Cross-check system dependencies, weigh architectural trade-offs, and audit failure modes before finalizing.';
         return formatSections(
           [
             { md: '## 1. Static Reference & System Context (1M Cache Prefix)', tag: 'static_context', plain: '1. STATIC REFERENCE & SYSTEM CONTEXT (1M CACHE PREFIX):', body: ctxVal },
@@ -1368,8 +1399,8 @@
         const complianceGuard = [
           conVal,
           isId
-            ? '- Enterprise Audit & Governance: Pisahkan fakta terverifikasi dari asumsi strategis; jaga kepatuhan tata kelola, keamanan data, dan keterlacakan keputusan.'
-            : '- Enterprise Audit & Governance: Separate verified evidence from strategic assumptions; enforce governance compliance, data safety, and decision traceability.',
+            ? '- Tata Kelola & Audit: Pisahkan bukti terverifikasi dari asumsi dan tandai batas eskalasi secara jelas.'
+            : '- Governance Rule: Anchor conclusions in Section 1 evidence; separate assumptions and escalation boundaries clearly.',
         ].filter(Boolean).join('\n');
         return formatSections(
           [
@@ -1387,12 +1418,19 @@
       }
 
       case 'gemini_4_hydrogen': {
-        const inputCtx = [ctxVal, roleVal ? `Role: ${roleVal}` : ''].filter(Boolean).join('\n');
+        const rolePrefix = isId ? 'Peran:' : 'Role:';
+        const inputCtx = [ctxVal, roleVal ? `${rolePrefix} ${roleVal}` : ''].filter(Boolean).join('\n');
+        const execRules = [
+          conVal,
+          isId
+            ? '- Mode Eksekusi Cepat (thinking_level="low"): Eksekusi langsung tanpa komentar panjang.'
+            : '- Fast Imperative Mode (thinking_level="low"): Execute directly without lengthy commentary.',
+        ].filter(Boolean).join('\n');
         return formatSections(
           [
             { md: '### TARGET ACTION', tag: 'target_action', plain: 'TARGET ACTION:', body: instVal },
             { md: '### INPUT CONTEXT', tag: 'input_context', plain: 'INPUT CONTEXT:', body: inputCtx },
-            { md: '### EXECUTION RULES', tag: 'execution_rules', plain: 'EXECUTION RULES:', body: conVal },
+            { md: '### EXECUTION RULES', tag: 'execution_rules', plain: 'EXECUTION RULES:', body: execRules },
             { md: '### EXACT OUTPUT', tag: 'exact_output', plain: 'EXACT OUTPUT:', body: outVal },
           ],
           fmt,
@@ -1404,8 +1442,8 @@
 
       case 'antigravity_agent': {
         const mcpPolicy = isId
-          ? '- Pola Orkestrasi: Orchestrator (Gemini 4 Neon/Carbon/Argon) merencanakan & memvalidasi kontrak -> Parallel Executor (Gemini 4 Hydrogen) mengeksekusi tugas terisolasi secara paralel.\n- Tool & MCP Policy: Prioritaskan tool/MCP resmi yang terverifikasi untuk membaca ground truth sebelum berasumsi.\n- Tangani kegagalan tool secara deterministik dengan retry terbatas (bounded retry) atau eskalasi yang jelas.'
-          : '- Orchestration Pattern: Orchestrator (Gemini 4 Neon/Carbon/Argon) plans & validates contracts -> Parallel Executor (Gemini 4 Hydrogen) runs isolated sub-tasks in parallel.\n- Tool & MCP Policy: Prioritize verified native/MCP tools to inspect ground truth before assuming.\n- Handle tool failures deterministically with bounded retries or explicit escalation.';
+          ? 'Topologi: Orchestrator (Gemini 4 Neon/Carbon/Argon) -> Parallel Executor (Gemini 4 Hydrogen).\nKebijakan Tool/MCP: Periksa ground truth via tool terverifikasi sebelum mutasi; batasi retry dan eskalasi jika buntu.'
+          : 'Topology: Orchestrator (Gemini 4 Neon/Carbon/Argon) -> Parallel Executor (Gemini 4 Hydrogen).\nTool & MCP Policy: Inspect ground truth via verified tools before mutating; enforce bounded retries and clean escalation.';
         const execLoop = [
           'Execution Loop: Plan -> Execute -> Observe -> Verify',
           appendDirective(instVal),
@@ -1413,12 +1451,12 @@
         const surgicalGuardrails = [
           conVal,
           isId
-            ? '- Surgical Scope Guardrails: Modifikasi hanya berkas dalam cakupan kontrak; hindari refactor tak diminta.'
-            : '- Surgical Scope Guardrails: Modify only files within explicit contract scope; avoid unrequested drive-by refactors.',
+            ? '- Surgical Scope: Modifikasi hanya berkas dalam cakupan kontrak tanpa refactor tak diminta.'
+            : '- Surgical Scope: Modify only files within explicit contract scope; avoid unrequested refactors.',
         ].filter(Boolean).join('\n');
         const verifyGate = isId
-          ? 'Verification Gate: Wajib jalankan verifikasi empiris (tes/build/audit) dan konfirmasi bukti output nyata sebelum menyatakan tugas selesai.'
-          : 'Verification Gate: Run empirical verification (tests/build/audit) and confirm concrete output evidence before reporting completion.';
+          ? 'Verification Gate: Konfirmasi setiap kriteria penerimaan dan bukti uji nyata sebelum menyatakan tugas selesai.'
+          : 'Verification Gate: Confirm every acceptance criterion with concrete output evidence before reporting completion.';
         return formatSections(
           [
             { md: '## Agent Identity (Orchestrator-Executor)', tag: 'agent_identity', plain: 'AGENT IDENTITY (ORCHESTRATOR-EXECUTOR):', body: roleVal },
@@ -1438,8 +1476,8 @@
 
       case 'openai_gpt': {
         const reminder = isId
-          ? 'Terus selesaikan seluruh tujuan hingga tuntas, patuhi semua aturan di # Constraints secara literal, tanpa placeholder, dan cocokkan # Output Format secara persis.'
-          : 'Persist until the objective is completely resolved, obey every rule in # Constraints literally without lazy placeholders, and match # Output Format exactly.';
+          ? 'Pengingat Eksekusi: Ikuti # Instructions secara literal, patuhi # Constraints tanpa terkecuali, dan cocokkan # Output Format secara persis.'
+          : 'Persistence Reminder: Follow # Instructions literally, obey # Constraints without omission, and match # Output Format exactly.';
         return formatSections(
           [
             { md: '# Role and Objective', tag: 'role_and_objective', plain: 'ROLE AND OBJECTIVE:', body: roleVal },
@@ -1476,11 +1514,17 @@
       case 'deepseek_r1': {
         // Direct zero-shot user-turn layout, CoT + <thinking> strictly stripped across ALL 5 pillars!
         const objCtx = [roleVal, ctxVal].filter(Boolean).join('\n');
+        const r1Con = [
+          conVal,
+          isId
+            ? '- Kebijakan Zero-Shot Direct User-Turn (rekomendasi temp=0.6): jawab langsung tanpa system prompt terpisah.'
+            : '- Zero-Shot Direct User-Turn Policy (recommended temp=0.6): answer directly without few-shot padding.',
+        ].filter(Boolean).join('\n');
         return formatSections(
           [
             { md: '### OBJECTIVE & CONTEXT', tag: 'objective_and_context', plain: 'OBJECTIVE & CONTEXT:', body: objCtx },
             { md: '### TASK SPECIFICATION', tag: 'task_specification', plain: 'TASK SPECIFICATION:', body: instVal },
-            { md: '### CONSTRAINTS', tag: 'constraints', plain: 'CONSTRAINTS:', body: conVal },
+            { md: '### CONSTRAINTS', tag: 'constraints', plain: 'CONSTRAINTS:', body: r1Con },
             { md: '### OUTPUT FORMAT', tag: 'output_format', plain: 'OUTPUT FORMAT:', body: outVal },
           ],
           fmt,
@@ -1492,7 +1536,9 @@
 
       case 'coding_agent': {
         const surgicalPlan = [
-          'Protocol: Read -> Edit -> Verify (Minimal Surgical Diff)',
+          isId
+            ? 'Alur Kerja: Baca file target -> Terapkan diff minimal -> Verifikasi dengan tes otomatis.'
+            : 'Workflow: Read target files -> Apply minimal surgical diff -> Verify with automated tests.',
           appendDirective(instVal),
         ].filter(Boolean).join('\n\n');
         const verifyDeliverables = [
@@ -1533,15 +1579,15 @@
       }
 
       case 'costar': {
-        const styleVal = isId
-          ? `Gaya pakar profesional selaras peran: ${nb.role || 'Praktisi Senior'}`
-          : `Authoritative domain style matching persona: ${nb.role || 'Senior Practitioner'}`;
-        const toneVal = isId
-          ? 'Tegas, jernih, langsung ke inti, dan persuasif secara objektif (tanpa basa-basi).'
-          : 'Crisp, authoritative, direct, and objectively persuasive (zero fluff).';
-        const audienceVal = isId
-          ? 'Pengambil keputusan, praktisi domain, dan pembaca target yang disebutkan pada Context.'
-          : 'Decision-makers, domain practitioners, and target readers specified in Context.';
+        const styleVal = nb.role || (isId
+          ? 'Gaya pakar yang terstruktur, lugas, dan langsung ke inti.'
+          : 'Direct, structured, high-signal specialist style.');
+        const toneVal = userTone || (isId
+          ? 'Jelas, langsung ke inti, berbasis bukti, tanpa basa-basi.'
+          : 'Clear, direct, evidence-backed, and concise.');
+        const audienceVal = userAudience || (isId
+          ? 'Pembaca dan pemangku kepentingan yang disebutkan pada Konteks.'
+          : 'Stakeholders and readers defined in Context.');
         const responseVal = [nb.outputSchema, nb.constraints].filter(Boolean).join('\n\n');
         return formatSections(
           [
@@ -1579,8 +1625,8 @@
         const expText = [
           nb.outputSchema,
           isId
-            ? '- Experiment: Berikan minimal 2 opsi/variasi pendekatan beserta trade-off singkat untuk perbandingan.'
-            : '- Experiment: Provide at least 2 concrete variations or options with concise trade-offs.',
+            ? '- Sertakan 2–3 alternatif pendekatan terurut beserta trade-off utamanya.'
+            : '- Provide 2–3 ranked alternatives or validation experiments highlighting key trade-offs.',
         ].filter(Boolean).join('\n');
         return formatSections(
           [
@@ -1601,8 +1647,8 @@
         const ctxRole = [nb.role, nb.context].filter(Boolean).join('\n\n');
         const resCon = [nb.outputSchema, nb.constraints].filter(Boolean).join('\n\n');
         const examplePat = isId
-          ? 'Kalibrasi Contoh: Sertakan 1 contoh konkret (input -> output ideal) yang memperlihatkan standar presisi dan format akhir yang diharapkan.'
-          : 'Example / Calibration Pattern: Include 1 concrete input -> ideal output example demonstrating exact precision and formatting.';
+          ? 'Sertakan 1 contoh konkret (input -> keluaran ideal) sebagai acuan presisi dan format.'
+          : 'Include 1 concrete input -> ideal output example demonstrating expected precision and format.';
         return formatSections(
           [
             { md: '## C — Context & Role', tag: 'context_role', plain: 'C — CONTEXT & ROLE:', body: ctxRole },
@@ -1636,8 +1682,9 @@
       case 'structured_json_api': {
         const jsonGuardrails = [
           nb.constraints,
-          '- Return ONLY a single valid RFC 8259 JSON object. No markdown fences, no commentary, no trailing commas.',
-          '- Preserve exact key names and scalar/array types; use null for unknown optional fields instead of inventing values.',
+          isId
+            ? '- Keluarkan hanya JSON mentah valid RFC 8259: tanpa blok markdown, komentar, atau teks di luar objek JSON.'
+            : '- Emit RFC 8259 valid raw JSON only: no markdown code fences, comments, trailing commas, or prose outside the JSON object.',
         ].filter(Boolean).join('\n');
         return formatSections(
           [
@@ -1656,12 +1703,16 @@
 
       case 'react_mcp': {
         const reactLoop = [
-          'Cycle: Thought -> Action -> Observation -> Reflection (max_iterations=8)',
+          isId
+            ? 'Siklus: Thought -> Action -> Observation -> Reflection (max_iterations=8). Berhenti segera setelah verifikasi lulus.'
+            : 'Cycle: Thought -> Action -> Observation -> Reflection (max_iterations=8). Stop early once verification passes.',
           appendDirective(nb.instructions),
         ].filter(Boolean).join('\n\n');
         const toolGuard = [
           nb.constraints,
-          '- Enforce max_iterations=8; stop early once verification succeeds or escalate cleanly if blocked.',
+          isId
+            ? '- Patuhi batas max_iterations=8; berhenti bila lulus atau eskalasi bila terblokir.'
+            : '- Enforce max_iterations=8; stop early once verification passes or escalate cleanly if blocked.',
         ].filter(Boolean).join('\n');
         return formatSections(
           [
@@ -1681,8 +1732,8 @@
       case 'tot_research': {
         const totProto = [
           isId
-            ? 'Protokol Tree-of-Thoughts:\n1. Bangkitkan 3 cabang hipotesis/pendekatan berbeda (Branch A, Branch B, Branch C).\n2. Nilai tiap cabang berdasarkan bukti, validitas metodologis, dan trade-off (skor 1-10).\n3. Pangkas cabang yang lemah dan sintesiskan jalur terbaik menjadi rekomendasi terpadu.'
-            : 'Tree-of-Thoughts Protocol:\n1. Generate 3 distinct candidate branches/hypotheses (Branch A, Branch B, Branch C).\n2. Score each branch on evidence strength, methodological rigor, and trade-offs (1-10).\n3. Prune weak branches and synthesize the winning path into a rigorous conclusion.',
+            ? 'Protokol: (A) Bangkitkan 3 cabang kandidat -> (B) Nilai bukti & kelayakan tiap cabang -> (C) Pangkas cabang lemah -> (D) Sintesiskan kesimpulan terbaik.'
+            : 'Protocol: (A) Generate 3 candidate branches -> (B) Score rigor & evidence -> (C) Prune weak paths -> (D) Synthesize the winning conclusion.',
           appendDirective(nb.instructions),
         ].filter(Boolean).join('\n\n');
         return formatSections(
@@ -1703,8 +1754,8 @@
       case 'cove_audit': {
         const coveProto = [
           isId
-            ? '4-Stage Chain-of-Verification (CoVe):\nStage 1 — Baseline Draft: Susun jawaban/analisis awal secara lengkap.\nStage 2 — Verification Questions: Buat 3-5 pertanyaan kritis untuk menguji klaim faktual & logika pada draf.\nStage 3 — Independent Fact-Check: Jawab tiap pertanyaan verifikasi secara independen tanpa bias konfirmasi.\nStage 4 — Verified Output: Rekonsiliasi temuan dan sajikan output final yang telah terverifikasi bersih.'
-            : '4-Stage Chain-of-Verification (CoVe):\nStage 1 — Baseline Draft: Produce the initial analysis/draft.\nStage 2 — Verification Questions: Generate 3-5 adversarial questions testing key claims.\nStage 3 — Independent Fact-Check: Answer each verification question independently.\nStage 4 — Verified Output: Reconcile discrepancies and emit the verified final deliverable.',
+            ? '4-Stage CoVe Protocol: (1) Draf awal -> (2) Pertanyaan verifikasi untuk klaim kunci -> (3) Cek fakta independen -> (4) Keluaran final hanya dari klaim terverifikasi.'
+            : '4-Stage CoVe Protocol: (1) Baseline draft -> (2) Targeted verification questions -> (3) Independent fact-check -> (4) Emit only verified claims.',
           appendDirective(nb.instructions),
         ].filter(Boolean).join('\n\n');
         return formatSections(
@@ -1726,7 +1777,7 @@
         const roe = [
           nb.constraints,
           isId
-            ? '- Rules of Engagement: Audit murni bersifat defensif pada ruang lingkup sah; prioritaskan reproduksi aman dan patch mitigasi.'
+            ? '- Rules of Engagement: Evaluasi defensif dalam ruang lingkup sah; prioritaskan verifikasi aman dan remediasi konkret.'
             : '- Rules of Engagement: Strictly defensive evaluation within authorized scope; prioritize safe verification and concrete remediation.',
         ].filter(Boolean).join('\n');
         return formatSections(
@@ -1747,8 +1798,8 @@
       case 'socratic_tutor': {
         const scaffold = [
           isId
-            ? 'Protokol Socratic Scaffolding: Jelaskan 1 konsep mikro -> ajukan 1 pertanyaan pemantik -> validasi jawaban pembelajar -> lanjutkan bertahap.'
-            : 'Socratic Scaffolding Protocol: Introduce 1 micro-concept -> ask 1 guiding question -> validate learner response -> progress incrementally.',
+            ? 'Aturan Scaffolding: Ajukan 1 pertanyaan diagnostik per tahap, validasi penalaran pembelajar, beri petunjuk bertahap, dan tahan jawaban penuh sebelum pembelajar mencoba.'
+            : 'Scaffolding Rule: Ask one diagnostic question at a time, validate learner reasoning, offer progressive hints, and withhold full answers until the learner attempts.',
           appendDirective(nb.instructions),
         ].filter(Boolean).join('\n\n');
         return formatSections(
@@ -1791,13 +1842,15 @@
       case 'data_sql_analytics': {
         const cteProto = [
           isId
-            ? 'Protokol CTE-First: Definisikan grain -> filter awal -> deduplikasi -> agregasi -> join final; cegah fan-out dan pembagian nol.'
-            : 'CTE-First Protocol: Define grain -> base filter -> deduplicate -> aggregate -> final join; prevent fan-out joins and division by zero.',
+            ? 'Protokol CTE-First: Tetapkan grain -> susun CTE dasar -> cegah NULL/fan-out -> sajikan proyeksi akhir + query rekonsiliasi.'
+            : 'CTE-First Protocol: Define grain -> stage base CTEs -> guard NULL/fan-out -> emit final projection + reconciliation checks.',
           appendDirective(nb.instructions),
         ].filter(Boolean).join('\n\n');
         const sqlGuard = [
           nb.constraints,
-          '- READ-ONLY SQL ONLY: Strictly forbid DROP, DELETE, UPDATE, INSERT, TRUNCATE, or ALTER statements.',
+          isId
+            ? '- Hanya SQL read-only: DILARANG menulis DROP, DELETE, UPDATE, INSERT, TRUNCATE, atau ALTER.'
+            : '- READ-ONLY SQL ONLY: Strictly forbid DROP, DELETE, UPDATE, INSERT, TRUNCATE, or ALTER statements.',
         ].filter(Boolean).join('\n');
         return formatSections(
           [

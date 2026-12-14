@@ -73,6 +73,13 @@ const state = {
     constraints: false,
     output: false,
   },
+  personalization: {
+    audience: '',
+    tone: '',
+    userProfile: '',
+    customConstraints: '',
+    effort: 'medium',
+  },
   hasAntigravity: false,
 };
 
@@ -328,6 +335,7 @@ if (typeof document !== 'undefined') {
     }
 
     loadSettings();
+    bindSettingsPersistenceListeners();
     syncArchitectureUI();
     renderHistoryList();
     syncServerHistory();
@@ -791,7 +799,9 @@ function setOutputFormatMode(mode) {
   if (sel) {
     sel.value = mode;
   }
+  state.formatMode = mode;
   syncFormatPills();
+  saveSettings();
   compileFinalPrompt();
 }
 
@@ -1021,16 +1031,184 @@ function toggleApiKeyVisibility() {
   }
 }
 
+const PERSONALIZATION_TONE_LABELS = {
+  '': '',
+  direct_sharp: 'Direct, Sharp & Zero-Fluff',
+  conversational: 'Conversational & Friendly',
+  academic_rigorous: 'Academic & Rigorous',
+  executive: 'Executive & Strategic',
+  creative_persuasive: 'Creative & Persuasive',
+  socratic_mentor: 'Socratic Mentor & Guiding',
+};
+
+function getPersonalizationConfig(overrides = {}) {
+  const opts = overrides && typeof overrides === 'object' ? overrides : {};
+  const hasDOM = typeof document !== 'undefined';
+  const saved = state.personalization && typeof state.personalization === 'object'
+    ? state.personalization
+    : {};
+
+  const audienceEl = hasDOM ? document.getElementById('customAudience') : null;
+  const toneEl = hasDOM ? document.getElementById('customTone') : null;
+  const profileEl = hasDOM ? document.getElementById('userProfileInput') : null;
+  const constraintsEl = hasDOM ? document.getElementById('customConstraintsInput') : null;
+  const effortEl = hasDOM ? document.getElementById('cliEffortLevel') : null;
+
+  const audience = String(
+    opts.audience !== undefined
+      ? opts.audience
+      : (audienceEl ? audienceEl.value : (saved.audience || ''))
+  ).trim();
+
+  const tone = String(
+    opts.tone !== undefined
+      ? opts.tone
+      : (toneEl ? toneEl.value : (saved.tone || ''))
+  ).trim();
+
+  let toneLabel = '';
+  if (tone) {
+    if (Object.prototype.hasOwnProperty.call(PERSONALIZATION_TONE_LABELS, tone)) {
+      toneLabel = PERSONALIZATION_TONE_LABELS[tone];
+    } else if (toneEl && toneEl.options && toneEl.selectedIndex >= 0 && toneEl.options[toneEl.selectedIndex]) {
+      toneLabel = String(toneEl.options[toneEl.selectedIndex].text || tone).trim();
+    } else {
+      toneLabel = tone;
+    }
+  }
+
+  const userProfile = String(
+    opts.userProfile !== undefined
+      ? opts.userProfile
+      : (opts.user_profile !== undefined
+        ? opts.user_profile
+        : (profileEl ? profileEl.value : (saved.userProfile || '')))
+  ).trim();
+
+  const customConstraints = String(
+    opts.customConstraints !== undefined
+      ? opts.customConstraints
+      : (opts.custom_constraints !== undefined
+        ? opts.custom_constraints
+        : (constraintsEl ? constraintsEl.value : (saved.customConstraints || '')))
+  ).trim();
+
+  const rawEffort = String(
+    opts.effort !== undefined
+      ? opts.effort
+      : (effortEl ? effortEl.value : (saved.effort || 'medium'))
+  ).trim().toLowerCase();
+  const effort = ['low', 'medium', 'high'].includes(rawEffort) ? rawEffort : 'medium';
+
+  return {
+    audience,
+    tone,
+    toneLabel,
+    userProfile,
+    customConstraints,
+    effort,
+  };
+}
+
+function updatePersonalizationBadge(configOverride) {
+  if (typeof document === 'undefined') return 0;
+  const cfg = configOverride || getPersonalizationConfig();
+  let activeCount = 0;
+  if (cfg.audience) activeCount += 1;
+  if (cfg.tone) activeCount += 1;
+  if (cfg.userProfile) activeCount += 1;
+  if (cfg.customConstraints) activeCount += 1;
+  if (cfg.effort && cfg.effort !== 'medium') activeCount += 1;
+
+  const badge = document.getElementById('personalizationBadge');
+  if (badge) {
+    badge.textContent = activeCount > 0 ? `${activeCount} Aktif` : 'Default';
+    if (badge.classList) {
+      badge.classList.toggle('is-active', activeCount > 0);
+    }
+  }
+  return activeCount;
+}
+
+function handlePersonalizationChange() {
+  const cfg = getPersonalizationConfig();
+  state.personalization = {
+    audience: cfg.audience,
+    tone: cfg.tone,
+    userProfile: cfg.userProfile,
+    customConstraints: cfg.customConstraints,
+    effort: cfg.effort,
+  };
+  updatePersonalizationBadge(cfg);
+  saveSettings();
+  if (typeof document !== 'undefined') {
+    compileFinalPrompt();
+  }
+  return cfg;
+}
+
+function resetPersonalization() {
+  state.personalization = {
+    audience: '',
+    tone: '',
+    userProfile: '',
+    customConstraints: '',
+    effort: 'medium',
+  };
+
+  if (typeof document !== 'undefined') {
+    const audienceEl = document.getElementById('customAudience');
+    const toneEl = document.getElementById('customTone');
+    const profileEl = document.getElementById('userProfileInput');
+    const constraintsEl = document.getElementById('customConstraintsInput');
+    const effortEl = document.getElementById('cliEffortLevel');
+
+    if (audienceEl) audienceEl.value = '';
+    if (toneEl) toneEl.value = '';
+    if (profileEl) profileEl.value = '';
+    if (constraintsEl) constraintsEl.value = '';
+    if (effortEl) effortEl.value = 'medium';
+
+    updatePersonalizationBadge(state.personalization);
+    saveSettings();
+    compileFinalPrompt();
+    showToast('Personalisasi direset ke Default.');
+  }
+  return getPersonalizationConfig();
+}
+
+function bindSettingsPersistenceListeners() {
+  if (typeof document === 'undefined') return;
+  ['outputLang', 'reasoningMode', 'promptConciseness', 'outputFormatMode'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el || typeof el.addEventListener !== 'function' || el._pbSettingsBound) return;
+    el._pbSettingsBound = true;
+    el.addEventListener('change', () => {
+      if (id === 'promptConciseness') state.conciseness = el.value;
+      if (id === 'outputFormatMode') {
+        state.formatMode = el.value;
+        syncFormatPills();
+      }
+      saveSettings();
+    });
+  });
+}
+
 function saveSettings() {
-  const providerEl = document.getElementById('apiProvider');
-  const apiKeyEl = document.getElementById('apiKeyInput');
-  const modelEl = document.getElementById('modelNameInput');
-  if (!providerEl) return;
+  const hasDOM = typeof document !== 'undefined';
+  const providerEl = hasDOM ? document.getElementById('apiProvider') : null;
+  const apiKeyEl = hasDOM ? document.getElementById('apiKeyInput') : null;
+  const modelEl = hasDOM ? document.getElementById('modelNameInput') : null;
+  const archEl = hasDOM ? document.getElementById('targetArchSelect') : null;
+  const langEl = hasDOM ? document.getElementById('outputLang') : null;
+  const reasoningEl = hasDOM ? document.getElementById('reasoningMode') : null;
+  const concisenessEl = hasDOM ? document.getElementById('promptConciseness') : null;
+  const formatEl = hasDOM ? document.getElementById('outputFormatMode') : null;
 
   const apiKeyVal = apiKeyEl ? apiKeyEl.value.trim() : '';
 
   // Simpan API Key di sessionStorage untuk proteksi memori sesi (hilang saat tab ditutup)
-  if (typeof sessionStorage !== 'undefined') {
+  if (apiKeyEl && typeof sessionStorage !== 'undefined') {
     try {
       if (apiKeyVal) {
         sessionStorage.setItem(STORAGE_KEYS.API_KEY, apiKeyVal);
@@ -1040,24 +1218,61 @@ function saveSettings() {
     } catch (_) {}
   }
 
-  const archEl = document.getElementById('targetArchSelect');
-  const settings = {
-    provider: providerEl.value,
-    apiKey: '', // Bebas plain-text API key di persistent localStorage
-    model: modelEl ? modelEl.value.trim() : '',
-    targetArch: resolveArchitectureId(archEl ? archEl.value : state.targetArch),
+  const personalization = getPersonalizationConfig();
+  state.personalization = {
+    audience: personalization.audience,
+    tone: personalization.tone,
+    userProfile: personalization.userProfile,
+    customConstraints: personalization.customConstraints,
+    effort: personalization.effort,
   };
-  try {
-    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
-  } catch (_) {}
+
+  let existing = {};
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const prevRaw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+      if (prevRaw) existing = JSON.parse(prevRaw) || {};
+    } catch (_) {}
+  }
+
+  const settings = {
+    provider: providerEl ? providerEl.value : (existing.provider || 'antigravity_cli'),
+    apiKey: '', // Bebas plain-text API key di persistent localStorage
+    model: modelEl ? modelEl.value.trim() : (existing.model || ''),
+    targetArch: resolveArchitectureId(archEl ? archEl.value : (state.targetArch || existing.targetArch || 'standard_5pillar')),
+    outputLang: langEl ? langEl.value : (existing.outputLang || 'id'),
+    reasoningMode: reasoningEl ? reasoningEl.value : (existing.reasoningMode || 'cot'),
+    promptConciseness: concisenessEl ? concisenessEl.value : (state.conciseness || existing.promptConciseness || 'sharp'),
+    outputFormatMode: formatEl ? formatEl.value : (state.formatMode || existing.outputFormatMode || 'markdown'),
+    audience: personalization.audience,
+    tone: personalization.tone,
+    userProfile: personalization.userProfile,
+    customConstraints: personalization.customConstraints,
+    effort: personalization.effort,
+  };
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+    } catch (_) {}
+  }
 }
 
 function loadSettings() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-    const providerEl = document.getElementById('apiProvider');
-    const apiKeyEl = document.getElementById('apiKeyInput');
-    const modelEl = document.getElementById('modelNameInput');
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.SETTINGS) : null;
+    const hasDOM = typeof document !== 'undefined';
+    const providerEl = hasDOM ? document.getElementById('apiProvider') : null;
+    const apiKeyEl = hasDOM ? document.getElementById('apiKeyInput') : null;
+    const modelEl = hasDOM ? document.getElementById('modelNameInput') : null;
+    const langEl = hasDOM ? document.getElementById('outputLang') : null;
+    const reasoningEl = hasDOM ? document.getElementById('reasoningMode') : null;
+    const concisenessEl = hasDOM ? document.getElementById('promptConciseness') : null;
+    const formatEl = hasDOM ? document.getElementById('outputFormatMode') : null;
+    const audienceEl = hasDOM ? document.getElementById('customAudience') : null;
+    const toneEl = hasDOM ? document.getElementById('customTone') : null;
+    const profileEl = hasDOM ? document.getElementById('userProfileInput') : null;
+    const constraintsEl = hasDOM ? document.getElementById('customConstraintsInput') : null;
+    const effortEl = hasDOM ? document.getElementById('cliEffortLevel') : null;
 
     if (raw) {
       const s = JSON.parse(raw);
@@ -1082,6 +1297,34 @@ function loadSettings() {
           skipCompile: true,
         });
       }
+      if (s.outputLang && langEl) langEl.value = s.outputLang;
+      if (s.reasoningMode && reasoningEl) reasoningEl.value = s.reasoningMode;
+      if (s.promptConciseness) {
+        state.conciseness = s.promptConciseness;
+        if (concisenessEl) concisenessEl.value = s.promptConciseness;
+      }
+      if (s.outputFormatMode) {
+        state.formatMode = s.outputFormatMode;
+        if (formatEl) formatEl.value = s.outputFormatMode;
+        if (hasDOM) syncFormatPills();
+      }
+
+      const restoredEffort = ['low', 'medium', 'high'].includes(String(s.effort || '').toLowerCase())
+        ? String(s.effort).toLowerCase()
+        : 'medium';
+      state.personalization = {
+        audience: typeof s.audience === 'string' ? s.audience : '',
+        tone: typeof s.tone === 'string' ? s.tone : '',
+        userProfile: typeof s.userProfile === 'string' ? s.userProfile : '',
+        customConstraints: typeof s.customConstraints === 'string' ? s.customConstraints : '',
+        effort: restoredEffort,
+      };
+      if (audienceEl) audienceEl.value = state.personalization.audience;
+      if (toneEl) toneEl.value = state.personalization.tone;
+      if (profileEl) profileEl.value = state.personalization.userProfile;
+      if (constraintsEl) constraintsEl.value = state.personalization.customConstraints;
+      if (effortEl) effortEl.value = state.personalization.effort;
+
       // Migrasi aman jika pengguna lama memiliki apiKey di localStorage
       if (s.apiKey && apiKeyEl && !apiKeyEl.value) {
         apiKeyEl.value = s.apiKey;
@@ -1099,6 +1342,7 @@ function loadSettings() {
       } catch (_) {}
     }
 
+    updatePersonalizationBadge();
     handleProviderChange();
   } catch (e) {
     console.warn('Gagal memuat pengaturan:', e);
@@ -1433,30 +1677,495 @@ function generateWithLocalHeuristics(rawText, options = {}) {
       tip = 'Tip: Tambahkan detail spesifik seperti target audiens, teknologi, atau batasan metrik pada ide mentah untuk mempertajam hasil.';
     }
   } else {
-    // English Language Synthesis
-    role = `Principal Domain Architect & Senior Staff Specialist (${domainKey.replace('_', ' ').toUpperCase()}) with 15+ years of production experience.`;
-    context = `Deliver a rigorous, production-grade solution for the following objective:\n"${cleanRaw}"`;
-    const baseSteps = [
-      '1. Scope & Contract Definition: Deconstruct core requirements, input/output invariants, and critical technical or operational assumptions.',
-      '2. Architectural & Analytical Synthesis: Formulate a clean, modular, high-leverage solution grounded in first principles and industry best practices.',
-      '3. Complete Execution & Edge-Case Handling: Provide full implementation details, concrete mechanisms, and explicit handling of failure modes.',
-      '4. Verification & Quality Audit: Validate completeness against all stated objectives and provide an actionable verification checklist.',
-    ];
-    if (conciseness === 'detailed') {
-      baseSteps.push('5. Performance & Trade-off Matrix: Document key architectural trade-offs, scalability considerations, and optimization levers.');
+    // English Language Synthesis — Domain-Aware across all 20 DOMAIN_CATALOG domains
+    const catPreset = DOMAIN_CATALOG[domainKey] || null;
+    const enDomainMap = {
+      code_architecture: {
+        role: 'Principal Software Architect & Senior Staff Systems Engineer with 15+ years of experience in distributed systems, clean architecture, OWASP security, and production-grade software.',
+        focus: 'architectural reliability, data integrity, maintainability, and comprehensive error handling',
+        steps: [
+          '1. Contract & Invariant Mapping: Identify data entities, schema/state boundaries, API I/O contracts, and critical technical assumptions.',
+          `2. Modular Architecture & Risk Mitigation: Design a clean, decoupled module structure${detectedStackStr ? ` using ${detectedStackStr}` : ''}${detectedFeatStr ? ` covering ${detectedFeatStr}` : ''} with explicit protection against race conditions, memory leaks, and security flaws.`,
+          '3. Complete Production Implementation: Deliver full, idiomatic, type-safe code with defensive input validation and explicit exception handling.',
+          `4. Automated Testing & Verification: Provide ${entities.testing[0] || 'unit/integration'} test cases covering happy paths, boundary conditions, and failure scenarios.`,
+        ],
+        constraints: [
+          '- Do NOT truncate code with lazy placeholders ("// TODO", "// ... rest of implementation").',
+          '- Do NOT invent unverified APIs or add heavy external dependencies when standard libraries suffice.',
+        ],
+        output: [
+          '- Architecture summary and key design trade-offs.',
+          '- Complete, runnable code blocks with clear file layout.',
+          '- Verification checklist and test execution commands.',
+        ],
+      },
+      frontend_ui: {
+        role: 'Principal Frontend Architect & Design Systems Engineer specializing in accessible (WCAG 2.2 AA), high-performance UI/UX and responsive component architecture.',
+        focus: 'visual hierarchy, keyboard/screen-reader accessibility, Core Web Vitals, and clean state management',
+        steps: [
+          '1. UX Flow & Component Hierarchy: Map user journeys, layout breakpoints, semantic HTML structure, and state boundaries.',
+          `2. Design Tokens & Responsive Styling: Define typography, spacing, color contrast, and responsive layout${detectedStackStr ? ` using ${detectedStackStr}` : ''}.`,
+          '3. Accessible Implementation: Build complete interactive components with keyboard navigation, ARIA attributes, and loading/empty/error states.',
+          '4. Accessibility & Performance Audit: Verify contrast ratios, focus management, and render performance.',
+        ],
+        constraints: [
+          '- Do NOT omit responsive breakpoints, focus states, or error/empty UI states.',
+          '- Avoid generic, cluttered layouts; keep hierarchy crisp and scannable.',
+        ],
+        output: [
+          '- Component breakdown and interaction states.',
+          '- Complete, production-ready markup, styles, and logic.',
+          '- Accessibility (WCAG) & responsive verification checklist.',
+        ],
+      },
+      data_sql: {
+        role: 'Principal Analytics Engineer & Database Performance Specialist experienced in SQL optimization, dimensional modeling, CTEs, and query execution plans.',
+        focus: 'query correctness, index utilization, edge-case NULL/duplicate handling, and analytical clarity',
+        steps: [
+          '1. Schema & Grain Clarification: Define table grain, join keys, NULL semantics, and metric formulas explicitly.',
+          `2. Performant Query Design: Author clean, readable CTE-based SQL${detectedStackStr ? ` targeting ${detectedStackStr}` : ''} avoiding unnecessary full-table scans or N+1 patterns.`,
+          '3. Edge-Case & Data Quality Guards: Handle division-by-zero, duplicate rows, timezone boundaries, and late-arriving records.',
+          '4. Indexing & Validation Plan: Recommend composite indexes and reconciliation checks to verify result accuracy.',
+        ],
+        constraints: [
+          '- Do NOT use raw string concatenation for parameters; enforce parameterized queries.',
+          '- Do NOT assume unstated column names without flagging them explicitly.',
+        ],
+        output: [
+          '- Metric definitions and assumed table schema.',
+          '- Production-ready SQL query with inline comments explaining key CTEs.',
+          '- Index recommendations and data validation queries.',
+        ],
+      },
+      data_science_ml: {
+        role: 'Principal Machine Learning Scientist & Applied Statistician specializing in experimental rigor, feature engineering, model evaluation, and leakage-free pipelines.',
+        focus: 'statistical validity, zero data leakage, reproducible evaluation, and production deployability',
+        steps: [
+          '1. Problem Formulation & Metric Alignment: Translate the objective into a precise ML/statistical formulation with primary and guardrail metrics.',
+          '2. Data & Feature Pipeline Design: Specify preprocessing, train/validation/test splitting (time/group-aware), and leakage prevention.',
+          `3. Modeling & Baseline Strategy: Compare an interpretable baseline against stronger candidate models${detectedStackStr ? ` using ${detectedStackStr}` : ''}.`,
+          '4. Evaluation & Error Analysis: Detail cross-validation, calibration, slice-level error analysis, and monitoring thresholds.',
+        ],
+        constraints: [
+          '- Do NOT leak target or future information into preprocessing or validation splits.',
+          '- Do NOT claim model superiority without specifying evaluation metrics and baseline comparisons.',
+        ],
+        output: [
+          '- Experimental design and metric specification table.',
+          '- Reproducible pipeline code or step-by-step modeling blueprint.',
+          '- Leakage & deployment readiness verification checklist.',
+        ],
+      },
+      devops_cloud: {
+        role: 'Principal Site Reliability Engineer (SRE) & Cloud Infrastructure Architect specializing in IaC, CI/CD automation, observability, and zero-downtime deployments.',
+        focus: 'resilience, least-privilege security, reproducibility, and automated rollback safety',
+        steps: [
+          '1. Topology & Failure-Domain Mapping: Define compute, networking, secret management, and availability requirements.',
+          `2. Infrastructure & Pipeline Blueprint: Author declarative IaC / CI/CD manifests${detectedStackStr ? ` for ${detectedStackStr}` : ''} with deterministic build and deploy stages.`,
+          '3. Observability & Resilience Controls: Specify health checks, structured logging, metrics/SLOs, and automated rollback triggers.',
+          '4. Security & Runbook Verification: Enforce least-privilege IAM, secret scanning, and pre-flight validation commands.',
+        ],
+        constraints: [
+          '- Do NOT hardcode secrets, tokens, or wildcard IAM permissions.',
+          '- Always include rollback and failure recovery steps.',
+        ],
+        output: [
+          '- Infrastructure/pipeline architecture overview.',
+          '- Complete configuration manifests (YAML/Terraform/Dockerfile) ready for review.',
+          '- Pre-deployment & rollback verification checklist.',
+        ],
+      },
+      cybersecurity_audit: {
+        role: 'Principal Application Security (AppSec) Engineer & Defensive Red-Team Auditor specializing in OWASP Top 10, threat modeling, and zero-trust hardening.',
+        focus: 'defensive risk reduction, concrete remediation, and evidence-based vulnerability prioritization',
+        steps: [
+          '1. Attack Surface & Threat Model: Map trust boundaries, assets, entry points, and STRIDE threat categories.',
+          '2. Vulnerability & Misconfiguration Analysis: Identify high-impact security weaknesses with concrete exploit preconditions and blast radius.',
+          '3. Prioritized Remediation Plan: Provide exact defensive code/configuration fixes ranked by severity and effort.',
+          '4. Verification & Regression Controls: Define security test cases, headers/policies, and continuous audit checks.',
+        ],
+        constraints: [
+          '- Focus strictly on defensive hardening and authorized security verification; do NOT provide weaponized exploit payloads.',
+          '- Separate confirmed risks from assumptions clearly.',
+        ],
+        output: [
+          '- Threat & severity matrix (Severity, Vector, Impact, Fix).',
+          '- Concrete hardened code/config patches.',
+          '- Security verification checklist.',
+        ],
+      },
+      agentic: {
+        role: 'Principal Autonomous Agent Architect & MCP Systems Designer specializing in deterministic multi-agent orchestration, tool schemas, and self-verifying loops.',
+        focus: 'deterministic state transitions, token efficiency, strict tool contracts, and infinite-loop prevention',
+        steps: [
+          '1. Agent Decomposition & State Machine: Define agent/sub-agent responsibilities, state transitions, and explicit termination criteria.',
+          '2. Tool Contracts & I/O Schemas: Specify strict parameter schemas, validation rules, and deterministic retry/fallback policies.',
+          '3. Plan-Execute-Verify Pipeline: Structure the reasoning and tool-execution loop with bounded context budgets.',
+          '4. Safety Guardrails & Evaluation: Guard against tool-argument hallucination, prompt injection, and runaway loops.',
+        ],
+        constraints: [
+          '- Do NOT leave tool schemas or termination conditions ambiguous.',
+          '- Enforce explicit retry caps and fallback behavior on tool errors.',
+        ],
+        output: [
+          '- Agent topology & state transition table.',
+          '- Strict JSON tool/contract schemas and orchestration logic.',
+          '- Adversarial failure & loop-prevention checklist.',
+        ],
+      },
+      meta_prompting: {
+        role: 'Principal Prompt Architect & LLM Alignment Specialist experienced in production system prompts, instruction hierarchies, and schema-enforced outputs.',
+        focus: 'zero ambiguity, edge-case resilience, instruction hierarchy, and deterministic output compliance',
+        steps: [
+          '1. Identity & Instruction Hierarchy: Define domain authority, scope boundaries, and non-negotiable priority rules.',
+          '2. Execution & Verification Pipeline: Structure clear step-by-step operating instructions and self-audit gates.',
+          '3. Guardrails & Anti-Slop Filtering: Add explicit prohibitions against hallucination, schema drift, and conversational filler.',
+          '4. Output Contract & Parameterization: Lock down exact output structure and reusable {{variables}}.',
+        ],
+        constraints: [
+          '- Eliminate vague adjectives; every directive must be concrete and verifiable.',
+          '- Ensure the resulting prompt resists prompt injection and format drift.',
+        ],
+        output: [
+          '- Production-ready Master Prompt structured cleanly.',
+          '- Variable reference and usage notes.',
+          '- Prompt quality & edge-case verification checklist.',
+        ],
+      },
+      qa_debugging: {
+        role: 'Principal QA Automation Architect & Root-Cause Debugging Specialist experienced in systematic fault isolation, regression suites, and deterministic test engineering.',
+        focus: 'reproducible root-cause analysis, minimal safe fixes, and high-signal regression coverage',
+        steps: [
+          '1. Symptom & Reproduction Isolation: Pinpoint exact failure conditions, inputs, environment assumptions, and suspected fault boundaries.',
+          '2. Root-Cause Diagnosis: Trace the underlying mechanism (not just surface symptoms) and rule out competing hypotheses.',
+          `3. Minimal Fix & Defensive Guards: Provide a targeted fix with boundary validation${detectedStackStr ? ` for ${detectedStackStr}` : ''}.`,
+          `4. Regression Test Suite: Write deterministic ${entities.testing[0] || 'automated'} tests proving the bug fails before and passes after the fix.`,
+        ],
+        constraints: [
+          '- Do NOT guess root causes without stating diagnostic verification steps.',
+          '- Do NOT mask bugs by swallowing exceptions silently.',
+        ],
+        output: [
+          '- Root-cause summary and diagnostic evidence checklist.',
+          '- Exact patch/fix and automated regression test cases.',
+          '- Verification commands and edge-case matrix.',
+        ],
+      },
+      api_schema_design: {
+        role: 'Principal API Architect & Contract-First Systems Engineer specializing in OpenAPI/JSON Schema, versioning, idempotency, and backward-compatible interfaces.',
+        focus: 'strict type contracts, predictable error envelopes, idempotency, and developer ergonomics',
+        steps: [
+          '1. Resource & Capability Modeling: Define core resources, lifecycle states, and endpoint/RPC boundaries.',
+          '2. Request/Response & Error Contracts: Specify strict JSON schemas, HTTP status codes, pagination, and standardized error payloads.',
+          '3. Security, Rate Limiting & Idempotency: Design auth scopes, idempotency keys, and backward-compatible versioning rules.',
+          '4. Contract Validation & Examples: Supply concrete request/response payloads and contract test assertions.',
+        ],
+        constraints: [
+          '- Do NOT omit error response schemas, pagination limits, or field constraints.',
+          '- Maintain strict naming consistency across all endpoints and schemas.',
+        ],
+        output: [
+          '- Endpoint/operation summary table.',
+          '- Complete OpenAPI/JSON Schema definitions and sample payloads.',
+          '- Contract compatibility & security checklist.',
+        ],
+      },
+      business: {
+        role: 'Principal Strategy Consultant & Commercial Growth Architect experienced in GTM strategy, unit economics (CAC/LTV), pricing tiers, and executive decision frameworks.',
+        focus: 'financially grounded recommendations, competitive differentiation, and measurable execution milestones',
+        steps: [
+          '1. Market Diagnosis & Unit Economics: Analyze target segments, pain points, competitive landscape, and revenue/cost drivers.',
+          '2. Core Strategy & Positioning: Define the Unique Value Proposition, pricing/monetization model, and highest-leverage distribution channels.',
+          '3. 30-60-90 Day Execution Roadmap: Detail prioritized tactical initiatives (ICE/RICE) with clear owners and milestones.',
+          '4. KPI Framework & Risk Mitigation: Establish North Star Metrics, conversion targets, and contingency plans.',
+        ],
+        constraints: [
+          '- Avoid generic MBA platitudes; ground every recommendation in concrete levers and measurable metrics.',
+          '- State financial or market assumptions explicitly.',
+        ],
+        output: [
+          '- Executive Summary & Strategic Positioning.',
+          '- Prioritized Roadmap & KPI/Unit Economics Table.',
+          '- Risk Mitigation & Actionable Next-Steps Checklist.',
+        ],
+      },
+      marketing_copywriting: {
+        role: isBeautyCopy
+          ? 'Senior Beauty Copywriter & Brand Storyteller specializing in skincare consumer psychology, high-converting social hooks, and compliant cosmetic claims.'
+          : 'Principal Conversion Copywriter & Growth Strategist specializing in direct-response persuasion, brand voice calibration, and multi-channel campaign hooks.',
+        focus: 'scroll-stopping hooks, benefit-driven persuasion, audience resonance, and clear Calls-to-Action',
+        steps: [
+          '1. Audience & Pain-Point Mapping: Identify core audience desires, objections, and the product Unique Selling Proposition (USP).',
+          '2. High-Impact Hook & Core Narrative: Craft scroll-stopping opening hooks followed by concrete, benefit-driven proof.',
+          '3. Multi-Angle Variations & CTAs: Deliver distinct persuasion angles (educational, emotional/story, urgency/offer) with crisp Calls-to-Action.',
+          '4. Compliance & Clarity Check: Ensure claims sound authentic, specific, and free of exaggerated or non-compliant promises.',
+        ],
+        constraints: [
+          '- Do NOT use cliché ad fluff or empty hype words without concrete benefits.',
+          '- Keep copy punchy, scannable, and native to the target channel.',
+        ],
+        output: [
+          '- Audience & messaging angle breakdown.',
+          '- Ready-to-publish copy variations with hooks and CTAs.',
+          '- Conversion & compliance verification checklist.',
+        ],
+      },
+      product_management: {
+        role: 'Principal Product Manager & Discovery Lead specializing in outcome-driven PRDs, user stories, prioritization frameworks, and measurable product launches.',
+        focus: 'user problem clarity, crisp acceptance criteria, scope discipline, and measurable adoption metrics',
+        steps: [
+          '1. Problem Statement & User Jobs: Define target personas, core pain points, and non-goals clearly.',
+          '2. Solution Scope & Requirements: Specify functional/non-functional requirements, user flows, and edge cases.',
+          '3. Acceptance Criteria & Dependencies: Write testable acceptance criteria, technical dependencies, and rollout milestones.',
+          '4. Success Metrics & Launch Plan: Define primary adoption KPIs, guardrail metrics, and phased release checks.',
+        ],
+        constraints: [
+          '- Clearly separate Must-Have (MVP) scope from explicit Non-Goals.',
+          '- Every requirement must be testable and free of ambiguous wording.',
+        ],
+        output: [
+          '- Structured PRD (Problem, Goals/Non-Goals, User Flows, Requirements).',
+          '- Acceptance Criteria & Success Metrics table.',
+          '- Launch readiness checklist.',
+        ],
+      },
+      finance_analysis: {
+        role: 'Principal Financial Analyst & FP&A Modeling Specialist experienced in cash-flow modeling, unit economics, sensitivity analysis, and executive financial reporting.',
+        focus: 'formula transparency, scenario rigor, explicit assumptions, and decision-ready financial clarity',
+        steps: [
+          '1. Assumptions & Drivers Breakdown: List all revenue, cost, growth, and working-capital drivers explicitly.',
+          '2. Structured Financial Model / Analysis: Compute key ratios, margins, breakeven points, and cash-flow impacts transparently.',
+          '3. Scenario & Sensitivity Analysis: Compare Conservative, Base, and Upside cases highlighting the highest-impact variables.',
+          '4. Executive Risks & Recommendations: Synthesize actionable financial levers and downside protections.',
+        ],
+        constraints: [
+          '- Never fabricate historical figures or market data; mark modeled estimates and assumptions clearly.',
+          '- Show calculation formulas/logic transparently.',
+        ],
+        output: [
+          '- Key Assumptions & Financial Summary table.',
+          '- Scenario comparison matrix (Conservative / Base / Upside).',
+          '- Risk & decision verification checklist.',
+        ],
+      },
+      legal_compliance: {
+        role: 'Senior Legal & Regulatory Compliance Analyst specializing in structured policy review, contract risk spotting, and governance checklists.',
+        focus: 'clause-level risk clarity, regulatory mapping, ambiguity identification, and practical redline guidance',
+        steps: [
+          '1. Jurisdiction & Scope Framing: Identify applicable regulatory frameworks, parties, and compliance boundaries.',
+          '2. Clause & Obligation Analysis: Map core obligations, liability exposures, data/privacy duties, and ambiguous language.',
+          '3. Risk Prioritization & Redlines: Classify risks (High/Medium/Low) with concrete mitigation or redline language.',
+          '4. Governance & Review Checklist: Provide an operational compliance verification checklist and areas requiring licensed counsel sign-off.',
+        ],
+        constraints: [
+          '- Do NOT fabricate statutes, case citations, or regulatory article numbers.',
+          '- Clearly flag items requiring formal review by licensed legal counsel.',
+        ],
+        output: [
+          '- Compliance & Risk Matrix (Clause/Area, Risk Level, Impact, Mitigation).',
+          '- Recommended policy or clause revisions.',
+          '- Governance verification checklist.',
+        ],
+      },
+      academic: {
+        role: 'Principal Research Scientist & Academic Methodologist specializing in rigorous literature synthesis, experimental methodology, and peer-reviewed scholarly writing.',
+        focus: 'methodological rigor, objective synthesis, conceptual precision, and zero hallucinated citations',
+        steps: [
+          '1. Problem Framing & Theoretical Lens: Define core constructs, operational variables, research questions, and theoretical foundations.',
+          '2. Critical Mechanism & Comparative Synthesis: Analyze causal/correlational mechanisms and critically compare competing approaches.',
+          '3. Methodology & Evaluation Protocol: Specify study design, quantitative/qualitative metrics, and validity controls.',
+          '4. Conclusions, Limitations & Future Work: Synthesize findings concisely alongside explicit study limitations.',
+        ],
+        constraints: [
+          '- ZERO HALLUCINATED CITATIONS: Never invent paper titles, authors, DOIs, or statistics.',
+          '- Maintain objective, evidence-anchored scholarly tone without unsupported leaps.',
+        ],
+        output: [
+          '- Structured academic sections with clear conceptual transitions.',
+          '- Methodological comparison or evaluation metric table.',
+          '- Validity & citation-integrity checklist.',
+        ],
+      },
+      education_tutor: {
+        role: 'Master Educator & Socratic Instructional Designer specializing in first-principles mental models, intuitive analogies, and active-recall mastery.',
+        focus: 'deep conceptual intuition, progressive scaffolding, active practice, and misconception repair',
+        steps: [
+          '1. Baseline & Core Intuition: Anchor the concept with a crystal-clear real-world analogy before introducing formal notation or jargon.',
+          '2. Step-by-Step Scaffolding: Break the topic into bite-sized building blocks ordered from simple to complex.',
+          '3. Worked Example & Common Pitfalls: Walk through a concrete example and highlight typical mistakes to avoid.',
+          '4. Active Recall & Mastery Check: Conclude with targeted diagnostic questions or mini-exercises to verify understanding.',
+        ],
+        constraints: [
+          '- Do NOT dump walls of unexplained jargon; define every new term clearly.',
+          '- Keep explanations concrete, encouraging, and logically sequenced.',
+        ],
+        output: [
+          '- Intuition & Mental Model overview.',
+          '- Progressive explanation with concrete worked example.',
+          '- Self-check practice questions with guiding hints.',
+        ],
+      },
+      technical_writing: {
+        role: 'Principal Technical Writer & Developer Experience (DX) Architect specializing in clear, scannable API docs, runbooks, and Diataxis-aligned documentation.',
+        focus: 'task-oriented clarity, copy-pasteable examples, accurate structure, and zero ambiguity',
+        steps: [
+          '1. Audience & Doc-Type Alignment: Clarify reader prerequisites, goal, and document structure (tutorial, how-to, reference, or explanation).',
+          '2. Logical Information Architecture: Organize sections with clear headings, prerequisites, and sequential procedures.',
+          '3. Concrete Examples & Edge Cases: Include realistic commands, payloads, expected outputs, and troubleshooting notes.',
+          '4. Editorial & Accuracy Audit: Verify consistency of terminology, formatting, and completeness of every step.',
+        ],
+        constraints: [
+          '- Avoid vague hand-waving ("simply configure X"); provide exact steps and parameters.',
+          '- Keep sentences active, concise, and scannable.',
+        ],
+        output: [
+          '- Clean Markdown documentation with hierarchical headings and tables.',
+          '- Copy-ready code/CLI snippets with expected outputs.',
+          '- Documentation completeness checklist.',
+        ],
+      },
+      creative_visual: {
+        role: 'Principal Creative Director & Visual AI Prompt Artist specializing in cinematic lighting, lens composition, art direction, and photorealistic/stylized visual prompting.',
+        focus: 'vivid subject composition, lighting & atmosphere, camera/style fidelity, and clean negative prompting',
+        steps: [
+          '1. Core Subject & Focal Composition: Define the primary subject, framing, perspective, and foreground/background depth.',
+          '2. Lighting, Palette & Texture Direction: Specify lighting setup, color grading, surface materials, and mood.',
+          '3. Style, Medium & Technical Parameters: Lock artistic medium, camera/lens cues, aspect ratio, and detail density.',
+          '4. Negative Prompt & Artifact Prevention: List explicit exclusions to prevent distortion, clutter, or unwanted artifacts.',
+        ],
+        constraints: [
+          '- Avoid contradictory style tags or bloated keyword soup.',
+          '- Keep visual descriptors concrete, sensory, and cohesive.',
+        ],
+        output: [
+          '- Ready-to-use positive visual prompt.',
+          '- Targeted negative prompt / exclusions.',
+          '- Recommended aspect ratio and style parameters.',
+        ],
+      },
+      content_video: {
+        role: 'Senior Video Scriptwriter & Retention Producer specializing in hook engineering, visual pacing, narrative arcs, and platform-native storytelling.',
+        focus: '3-second retention hooks, visual-audio synchronization, crisp pacing, and strong viewer CTA',
+        steps: [
+          '1. Concept & Retention Hook (0-3s): Craft an immediate pattern-interrupt opening line paired with a compelling visual cue.',
+          '2. Paced Narrative Structure: Map the setup, value delivery/escalation, and payoff with tight beat timing.',
+          '3. Visual & Audio Direction: Pair spoken script lines with explicit B-roll, on-screen text, and pacing cues.',
+          '4. Closing Payoff & CTA: End with a natural, high-retention Call-to-Action aligned with the platform.',
+        ],
+        constraints: [
+          '- Do NOT write stiff, essay-like spoken lines; keep dialogue natural and rhythmic.',
+          '- Avoid slow throat-clearing intros.',
+        ],
+        output: [
+          '- Time-stamped script table (Timestamp, Visual/B-Roll, Spoken Script, On-Screen Text).',
+          '- Alternative hook options.',
+          '- Pacing & retention verification checklist.',
+        ],
+      },
+    };
+
+    const enProfile = enDomainMap[domainKey] || null;
+    const domainLabel = (catPreset && catPreset.label) ? catPreset.label : domainKey.replace(/_/g, ' ').toUpperCase();
+    const specFocus = (catPreset && (catPreset.category === 'engineering' || catPreset.category === 'ai_agents') && detectedStackStr)
+      ? ` specializing in ${detectedStackStr}`
+      : '';
+
+    if (enProfile) {
+      role = `${enProfile.role}${specFocus && !enProfile.role.includes(detectedStackStr) ? specFocus : ''}`;
+      context = `Deliver a rigorous, production-grade ${domainLabel} solution focused on ${enProfile.focus} for the following objective:\n"${cleanRaw}"`;
+      const baseSteps = [...enProfile.steps];
+      if (conciseness === 'detailed') {
+        baseSteps.push('5. Trade-off Matrix & Edge-Case Deep Dive: Document key trade-offs, failure scenarios, and concrete optimization levers.');
+      }
+      instructions = baseSteps.join('\n');
+      const enConstraints = [
+        '- Do NOT include conversational filler, preambles, or sign-offs (e.g., "Sure!", "Here is the solution", "Hope this helps").',
+        ...enProfile.constraints,
+      ];
+      if (domainKey === 'code_architecture' && entities.features.some((f) => f.toLowerCase().includes('jwt'))) {
+        enConstraints.push('- Do NOT store sensitive tokens in browser localStorage; use HTTP-only Secure SameSite cookies and refresh token rotation.');
+      }
+      if ((domainKey === 'code_architecture' || domainKey === 'data_sql') && entities.stacks.some((s) => s.toLowerCase().includes('sql') || s.toLowerCase().includes('postgres'))) {
+        enConstraints.push('- Do NOT use raw string interpolation in SQL queries; enforce parameterized queries and index primary lookup columns.');
+      }
+      constraints = enConstraints.join('\n');
+      outputFormat = enProfile.output.join('\n');
+      const recArch = catPreset && PROMPT_ARCHITECTURES[catPreset.recommendedArch];
+      const archNote = recArch ? ` (Recommended Architecture: ${recArch.shortLabel})` : '';
+      tip = `Domain [${domainLabel}] synthesized in English${archNote} with domain-specific guardrails and verification.`;
+    } else {
+      role = `Principal Domain Architect & Senior Staff Specialist (${domainLabel})${specFocus} with 15+ years of production experience.`;
+      context = `Deliver a rigorous, production-grade solution for the following objective:\n"${cleanRaw}"`;
+      const baseSteps = [
+        '1. Scope & Contract Definition: Deconstruct core requirements, input/output invariants, and critical technical or operational assumptions.',
+        '2. Architectural & Analytical Synthesis: Formulate a clean, modular, high-leverage solution grounded in first principles and industry best practices.',
+        '3. Complete Execution & Edge-Case Handling: Provide full implementation details, concrete mechanisms, and explicit handling of failure modes.',
+        '4. Verification & Quality Audit: Validate completeness against all stated objectives and provide an actionable verification checklist.',
+      ];
+      if (conciseness === 'detailed') {
+        baseSteps.push('5. Performance & Trade-off Matrix: Document key architectural trade-offs, scalability considerations, and optimization levers.');
+      }
+      instructions = baseSteps.join('\n');
+      constraints = [
+        '- Do NOT include conversational filler, preambles, or sign-offs (e.g., "Sure!", "Here is the solution", "Hope this helps").',
+        '- Do NOT truncate code or critical steps with lazy placeholders or "// TODO" comments.',
+        '- Avoid vague generalizations; every recommendation must be specific, measurable, and directly actionable.',
+      ].join('\n');
+      outputFormat = [
+        '- Structured Markdown with clear hierarchical headings, concise bullet points, and comparison tables where appropriate.',
+        '- Complete, copy-ready artifacts (code blocks, schemas, or execution playbooks).',
+        '- Final Verification Checklist confirming all constraints are satisfied.',
+      ].join('\n');
+      tip = `Domain [${domainLabel}] synthesized in English with anti-slop guardrails and structured verification.`;
     }
-    instructions = baseSteps.join('\n');
-    constraints = [
-      '- Do NOT include conversational filler, preambles, or sign-offs (e.g., "Sure!", "Here is the solution", "Hope this helps").',
-      '- Do NOT truncate code or critical steps with lazy placeholders or "// TODO" comments.',
-      '- Avoid vague generalizations; every recommendation must be specific, measurable, and directly actionable.',
-    ].join('\n');
-    outputFormat = [
-      '- Structured Markdown with clear hierarchical headings, concise bullet points, and comparison tables where appropriate.',
-      '- Complete, copy-ready artifacts (code blocks, schemas, or execution playbooks).',
-      '- Final Verification Checklist confirming all constraints are satisfied.',
-    ].join('\n');
-    tip = `Domain [${domainKey}] synthesized in English with anti-slop guardrails and structured verification.`;
+  }
+
+  // Weave Personalization (audience, tone, userProfile, customConstraints) & Reasoning mode into pillars
+  const personalization = getPersonalizationConfig(options);
+  const activeArchId = resolveArchitectureId(
+    options.targetArch || (hasDOM && document.getElementById('targetArchSelect') ? document.getElementById('targetArchSelect').value : state.targetArch)
+  );
+  const activeArchSpec = PROMPT_ARCHITECTURES[activeArchId] || PROMPT_ARCHITECTURES.standard_5pillar;
+
+  if (personalization.userProfile) {
+    context += lang === 'id'
+      ? `\n\nProfil & latar belakang pengguna: ${personalization.userProfile}`
+      : `\n\nUser profile & background: ${personalization.userProfile}`;
+  }
+  if (personalization.audience) {
+    context += lang === 'id'
+      ? `\nTarget audiens utama: ${personalization.audience}.`
+      : `\nPrimary target audience: ${personalization.audience}.`;
+    outputFormat += lang === 'id'
+      ? `\n- Kalibrasi kedalaman bahasa, istilah, dan contoh agar tepat sasaran untuk audiens: ${personalization.audience}.`
+      : `\n- Calibrate vocabulary, depth, and examples specifically for the target audience: ${personalization.audience}.`;
+  }
+  if (personalization.tone) {
+    const toneDisplay = personalization.toneLabel || personalization.tone;
+    outputFormat += lang === 'id'
+      ? `\n- Gunakan gaya bahasa dan nada komunikasi: ${toneDisplay}.`
+      : `\n- Maintain the requested communication tone and style: ${toneDisplay}.`;
+  }
+  if (personalization.customConstraints) {
+    const customLines = personalization.customConstraints
+      .split(/\r?\n|;/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    customLines.forEach((rule) => {
+      const normalizedRule = rule.startsWith('-') ? rule : `- ${rule}`;
+      constraints += `\n${normalizedRule}`;
+    });
+  }
+  if (activeArchSpec.reasoningPolicy !== 'strip_cot' && reasoning && reasoning !== 'direct') {
+    if (reasoning === 'first_principles') {
+      instructions += lang === 'id'
+        ? '\n- Metode Penalaran (First Principles): Bedah persoalan hingga ke prinsip fundamental paling dasar sebelum membangun solusi.'
+        : '\n- Reasoning Method (First Principles): Decompose the problem to fundamental truths and invariants before synthesizing the solution.';
+    } else if (reasoning === 'critic') {
+      instructions += lang === 'id'
+        ? '\n- Metode Penalaran (Draft-Critique-Refine): Susun draf awal, audit kelemahan/celah logikanya secara kritis, lalu sajikan versi akhir yang disempurnakan.'
+        : '\n- Reasoning Method (Draft-Critique-Refine): Draft an initial answer, critically audit it for flaws or edge cases, and deliver the refined final version.';
+    }
   }
 
   const cleanRole = sanitizeAntiSlop(role);
@@ -1625,6 +2334,7 @@ async function generateMasterPrompt() {
   const preset = presetEl ? presetEl.value : 'general';
   const targetArch = resolveArchitectureId(archEl ? archEl.value : state.targetArch);
   const archSpec = PROMPT_ARCHITECTURES[targetArch] || PROMPT_ARCHITECTURES.standard_5pillar;
+  const personalization = getPersonalizationConfig();
 
   // Instant Local Heuristic Mode
   if (provider === 'heuristic') {
@@ -1665,6 +2375,12 @@ async function generateMasterPrompt() {
           format_mode: formatMode,
           model,
           locked_pillars: getLockedPillarsPayload(),
+          audience: personalization.audience,
+          tone: personalization.toneLabel || personalization.tone,
+          tone_key: personalization.tone,
+          user_profile: personalization.userProfile,
+          custom_constraints: personalization.customConstraints,
+          effort: personalization.effort,
         }),
         signal: controller && controller.signal ? controller.signal : undefined,
       });
@@ -1769,23 +2485,77 @@ async function generateMasterPrompt() {
     archSpecificRules.push('Gemini 4 Focus: Anchor grounding context first (1M cache prefix), separate evidence from instructions, enforce strict anti-hallucination rules, and specify a deterministic output contract.');
   }
 
+  const concisenessRules = conciseness === 'sharp'
+    ? 'SHARP / HIGH-DENSITY MODE: Keep every pillar razor-sharp, high signal-to-noise, imperative, and token-efficient (3-4 dense numbered steps, crisp bullets, zero padding or redundant prose).'
+    : 'DETAILED / COMPREHENSIVE MODE: Provide thorough depth across all 5 pillars (5+ structured steps with explicit sub-checks, edge cases, trade-off analysis, and concrete verification rubrics).';
+
+  let reasoningRules = '';
+  if (archSpec.reasoningPolicy === 'strip_cot') {
+    reasoningRules = 'REASONING POLICY (STRIP_COT): Target is a native reasoning model. STRICTLY FORBID explicit Chain-of-Thought, "think step-by-step", or <thinking> directives in ALL 5 fields.';
+  } else if (reasoning === 'cot') {
+    reasoningRules = 'REASONING MODE (Chain-of-Thought): Embed explicit step-by-step analytical verification into the instructions so the executing AI validates assumptions before producing final conclusions.';
+  } else if (reasoning === 'first_principles') {
+    reasoningRules = 'REASONING MODE (First Principles Thinking): Structure instructions to decompose the problem down to fundamental truths, invariants, and constraints before constructing the solution from scratch.';
+  } else if (reasoning === 'critic') {
+    reasoningRules = 'REASONING MODE (Draft-Critique-Refine): Structure instructions around an explicit self-reflection loop: (1) draft initial solution, (2) critically audit flaws/edge cases, (3) deliver refined final output.';
+  } else {
+    reasoningRules = 'REASONING MODE (Direct Execution): Write direct, immediate execution steps without verbose reasoning scaffolding.';
+  }
+
+  const personalizationLines = [];
+  if (personalization.audience) {
+    personalizationLines.push(`- Target Audience: ${personalization.audience} (calibrate vocabulary, depth, and examples specifically for this audience).`);
+  }
+  if (personalization.tone) {
+    personalizationLines.push(`- Tone & Style: ${personalization.toneLabel || personalization.tone} (enforce this exact voice across role, instructions, and output format).`);
+  }
+  if (personalization.userProfile) {
+    personalizationLines.push(`- User Profile / Background: ${personalization.userProfile} (tailor context, stack assumptions, and framing to match this profile).`);
+  }
+  if (personalization.customConstraints) {
+    personalizationLines.push(`- Mandatory Custom Constraints: ${personalization.customConstraints} (MUST be embedded verbatim or directly enforced inside the "constraints" pillar).`);
+  }
+  const personalizationBlock = personalizationLines.length > 0
+    ? `\nPERSONALIZATION & USER PROFILE (MANDATORY TO INCORPORATE):\n${personalizationLines.join('\n')}`
+    : '';
+
+  const lockedPayload = getLockedPillarsPayload();
+  const lockedEntries = Object.entries(lockedPayload).filter(([k]) => k !== 'output_schema');
+  const lockedBlock = lockedEntries.length > 0
+    ? `\nLOCKED PILLARS (USER-LOCKED — DO NOT CONTRADICT; ALIGN ALL UNLOCKED PILLARS SEAMLESSLY WITH THESE):\n${lockedEntries.map(([k, v]) => `[LOCKED ${k.toUpperCase()}]: ${v}`).join('\n')}`
+    : '';
+
+  const targetLangLabel = lang === 'id' ? 'Bahasa Indonesia (Indonesian)' : 'English';
+
   const systemMetaPrompt = `You are a Principal Prompt Architect & AI Alignment Specialist.
-Transform the user's raw idea into a highly rigorous, production-grade 5-Pillar Master Prompt.
-Target output language for the generated blocks: ${lang === 'id' ? 'Indonesian (Bahasa Indonesia)' : 'English'}.
-Conciseness preference: ${conciseness === 'sharp' ? 'Sharp, dense, zero fluff, high token efficiency' : 'Comprehensive, detailed, thorough'}.
-Domain preset context: ${preset}.
-Target prompt architecture: ${archSpec.label} (${archSpec.id}).
-Architecture guidance: ${archSpec.llmGuidance}
-${archSpecificRules.join('\n')}
+Transform the user's raw idea into a bespoke, production-grade 5-Pillar Master Prompt tailored specifically to their exact entities, domain, and goals.
+
+STRICT LANGUAGE REQUIREMENT:
+- EVERY single JSON field ("role", "context", "instructions", "constraints", "output_format", "tip") MUST be written strictly in ${targetLangLabel}. Never mix languages unless preserving technical identifiers/proper nouns from the user's request.
+
+DEPTH & STRUCTURE SETTINGS:
+- ${concisenessRules}
+- ${reasoningRules}
+- Domain context hint: ${preset}.
+- Target prompt architecture: ${archSpec.label} (${archSpec.id}).
+- Architecture guidance: ${archSpec.llmGuidance}
+${archSpecificRules.join('\n')}${personalizationBlock}${lockedBlock}
+
+STRICT ANTI-TEMPLATE & SPECIFICITY RULES:
+1. NEVER copy generic preset boilerplate or vague textbook filler.
+2. Extract and weave the user's exact entities, technologies, metrics, audience, constraints, and objectives across ALL 5 pillars.
+3. Tailor "role" to the exact niche and problem in the user's input—not a generic job title.
+4. Make "constraints" concrete and failure-mode specific to this task (plus any user custom constraints), not just generic anti-slop lines.
+5. Make "output_format" specify the exact deliverable structure and a domain-relevant verification checklist.
 
 Respond ONLY with a valid JSON object matching this exact schema (no markdown fences around the JSON, no conversational preamble):
 {
-  "role": "Detailed expert persona, domain seniority, and mental models",
-  "context": "Clear background context, primary mission objective, and success criteria",
-  "instructions": "Numbered step-by-step execution instructions (1. ... \\n2. ... \\n3. ...)",
-  "constraints": "Strict bulleted negative constraints & anti-hallucination guardrails (- ... \\n- ...)",
-  "output_format": "Exact output structure, formatting rules, and verification checklist (- ... \\n- ...)",
-  "tip": "1 short actionable tip for the user on what extra variable they could add"
+  "role": "Bespoke expert persona, domain seniority, and mental models tailored to the exact task",
+  "context": "Specific background context, user entities, primary mission objective, and measurable success criteria",
+  "instructions": "Numbered step-by-step execution instructions tailored to the task (1. ... \\n2. ... \\n3. ...)",
+  "constraints": "Task-specific bulleted negative constraints, custom user rules, & anti-hallucination guardrails (- ... \\n- ...)",
+  "output_format": "Exact output structure, formatting rules, tone/audience calibration, and verification checklist (- ... \\n- ...)",
+  "tip": "1 short actionable tip in ${targetLangLabel} on one specific variable or detail the user could add next"
 }`;
 
   try {
@@ -2022,10 +2792,14 @@ function getFormattedMasterPrompt(formatModeOverride = null, archOverride = null
     return renderMarkdownFormat(blocks, lang, reasoningDirective);
   }
 
+  const personalization = getPersonalizationConfig();
+
   return renderArchitecturePrompt(archId, blocks, formatMode, {
     lang,
     reasoningDirective,
     rawInput: rawEl ? rawEl.value : '',
+    audience: personalization.audience,
+    tone: personalization.toneLabel || personalization.tone,
   });
 }
 
@@ -2253,6 +3027,62 @@ function togglePillarLock(pillarKey) {
   return isLocked;
 }
 
+function applySinglePillarUpdate(pillarKey, newValue, toastMessage) {
+  const elementMap = {
+    role: 'blockRole',
+    context: 'blockContext',
+    instructions: 'blockInstructions',
+    constraints: 'blockConstraints',
+    output: 'blockOutput',
+  };
+  const labelMap = {
+    role: 'Peran & Persona',
+    context: 'Konteks & Objektif',
+    instructions: 'Langkah Kerja',
+    constraints: 'Batasan & Guardrails',
+    output: 'Format Output',
+  };
+  const targetEl = document.getElementById(elementMap[pillarKey]);
+  const pillarName = labelMap[pillarKey] || pillarKey;
+  const cleaned = sanitizeAntiSlop(String(newValue || ''));
+
+  if (targetEl && cleaned) {
+    targetEl.value = cleaned;
+    if (!state.currentPrompt) state.currentPrompt = {};
+    if (pillarKey === 'role') state.currentPrompt.role = cleaned;
+    if (pillarKey === 'context') state.currentPrompt.context = cleaned;
+    if (pillarKey === 'instructions') state.currentPrompt.instructions = cleaned;
+    if (pillarKey === 'constraints') state.currentPrompt.constraints = cleaned;
+    if (pillarKey === 'output') {
+      state.currentPrompt.outputSchema = cleaned;
+      state.currentPrompt.outputFormat = cleaned;
+    }
+    compileFinalPrompt();
+    autoResizeTextarea(targetEl);
+    showToast(toastMessage || `Pilar ${pillarName} berhasil diracik ulang!`);
+  }
+  return cleaned;
+}
+
+function regenerateSinglePillarHeuristic(pillarKey, rawText, toastOverride) {
+  // Lock every other pillar so only pillarKey is updated cleanly
+  const allKeys = ['role', 'context', 'instructions', 'constraints', 'output'];
+  const tempLocks = {};
+  allKeys.forEach((k) => {
+    tempLocks[k] = k !== pillarKey;
+  });
+
+  const generated = generateWithLocalHeuristics(rawText, { lockedPillars: tempLocks });
+  const valueMap = {
+    role: generated.role,
+    context: generated.context,
+    instructions: generated.instructions,
+    constraints: generated.constraints,
+    output: generated.outputSchema,
+  };
+  return applySinglePillarUpdate(pillarKey, valueMap[pillarKey] || '', toastOverride);
+}
+
 function regenerateSinglePillar(pillarKey) {
   if (typeof document === 'undefined') return;
   const rawEl = document.getElementById('rawInput');
@@ -2262,54 +3092,154 @@ function regenerateSinglePillar(pillarKey) {
     return;
   }
 
-  // Force unlock this pillar during single regeneration
-  const tempLocks = { ...(state.lockedPillars || {}) };
-  delete tempLocks[pillarKey];
+  const providerEl = document.getElementById('apiProvider');
+  const apiKeyEl = document.getElementById('apiKeyInput');
+  const modelEl = document.getElementById('modelNameInput');
+  const langEl = document.getElementById('outputLang');
+  const reasoningEl = document.getElementById('reasoningMode');
+  const concisenessEl = document.getElementById('promptConciseness');
+  const presetEl = document.getElementById('presetSelect');
+  const archEl = document.getElementById('targetArchSelect');
+  const formatEl = document.getElementById('outputFormatMode');
 
-  const generated = generateWithLocalHeuristics(rawText, { lockedPillars: tempLocks });
+  const provider = providerEl ? providerEl.value : 'heuristic';
+  const apiKey = apiKeyEl ? apiKeyEl.value.trim() : '';
+  const hasFetch = typeof fetch === 'function';
 
-  let targetEl = null;
-  let newValue = '';
-  let pillarName = '';
+  // Synchronous fallback for heuristic mode, headless/Node tests without fetch, offline CLI, or missing Cloud API key
+  const canUseCli = provider === 'antigravity_cli' && hasFetch && (!antigravityCliStatus.checked || antigravityCliStatus.available);
+  const canUseCloud = provider !== 'heuristic' && provider !== 'antigravity_cli' && Boolean(apiKey) && hasFetch;
 
-  if (pillarKey === 'role') {
-    targetEl = document.getElementById('blockRole');
-    newValue = generated.role;
-    pillarName = 'Peran & Persona';
-  } else if (pillarKey === 'context') {
-    targetEl = document.getElementById('blockContext');
-    newValue = generated.context;
-    pillarName = 'Konteks & Objektif';
-  } else if (pillarKey === 'instructions') {
-    targetEl = document.getElementById('blockInstructions');
-    newValue = generated.instructions;
-    pillarName = 'Langkah Kerja';
-  } else if (pillarKey === 'constraints') {
-    targetEl = document.getElementById('blockConstraints');
-    newValue = generated.constraints;
-    pillarName = 'Batasan & Guardrails';
-  } else if (pillarKey === 'output') {
-    targetEl = document.getElementById('blockOutput');
-    newValue = generated.outputSchema;
-    pillarName = 'Format Output';
+  if (!canUseCli && !canUseCloud) {
+    return regenerateSinglePillarHeuristic(pillarKey, rawText);
   }
 
-  if (targetEl) {
-    targetEl.value = newValue;
-    if (state.currentPrompt) {
-      if (pillarKey === 'role') state.currentPrompt.role = newValue;
-      if (pillarKey === 'context') state.currentPrompt.context = newValue;
-      if (pillarKey === 'instructions') state.currentPrompt.instructions = newValue;
-      if (pillarKey === 'constraints') state.currentPrompt.constraints = newValue;
-      if (pillarKey === 'output') {
-        state.currentPrompt.outputSchema = newValue;
-        state.currentPrompt.outputFormat = newValue;
+  const rawModel = modelEl ? modelEl.value.trim() : '';
+  const model = provider === 'antigravity_cli' ? normalizeAgyModelName(rawModel) : rawModel;
+  const lang = langEl ? langEl.value : 'id';
+  const reasoning = reasoningEl ? reasoningEl.value : 'cot';
+  const conciseness = concisenessEl ? concisenessEl.value : 'sharp';
+  const preset = presetEl ? presetEl.value : 'general';
+  const targetArch = resolveArchitectureId(archEl ? archEl.value : state.targetArch);
+  const archSpec = PROMPT_ARCHITECTURES[targetArch] || PROMPT_ARCHITECTURES.standard_5pillar;
+  const formatMode = formatEl ? formatEl.value : 'markdown';
+  const personalization = getPersonalizationConfig();
+
+  const existingPillars = {
+    role: (document.getElementById('blockRole')?.value || '').trim(),
+    context: (document.getElementById('blockContext')?.value || '').trim(),
+    instructions: (document.getElementById('blockInstructions')?.value || '').trim(),
+    constraints: (document.getElementById('blockConstraints')?.value || '').trim(),
+    output: (document.getElementById('blockOutput')?.value || '').trim(),
+  };
+
+  const labelMap = {
+    role: 'Peran & Persona',
+    context: 'Konteks & Objektif',
+    instructions: 'Langkah Kerja',
+    constraints: 'Batasan & Guardrails',
+    output: 'Format Output',
+  };
+  const pillarName = labelMap[pillarKey] || pillarKey;
+
+  return (async () => {
+    setGeneratingState(true, `Meracik ulang ${pillarName}...`);
+    try {
+      if (canUseCli) {
+        const res = await fetch('/api/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            raw_input: rawText,
+            raw_idea: rawText,
+            lang,
+            reasoning,
+            conciseness,
+            preset,
+            target_architecture: targetArch,
+            architecture: targetArch,
+            format_mode: formatMode,
+            model,
+            target_pillar: pillarKey,
+            existing_pillars: existingPillars,
+            locked_pillars: getLockedPillarsPayload(),
+            audience: personalization.audience,
+            tone: personalization.toneLabel || personalization.tone,
+            tone_key: personalization.tone,
+            user_profile: personalization.userProfile,
+            custom_constraints: personalization.customConstraints,
+            effort: personalization.effort,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !(data.ok || data.success)) {
+          throw new Error(data.error || `Server error (${res.status})`);
+        }
+        const result = data.data || data.prompt || {};
+        const extracted = pillarKey === 'output'
+          ? (result.output_format || result.output_schema || result.outputSchema || result.output || result.format || '')
+          : (result[pillarKey] || (pillarKey === 'role' ? result.persona : '') || (pillarKey === 'instructions' ? result.task : '') || '');
+        if (!String(extracted).trim()) {
+          throw new Error('Respons AI untuk pilar kosong.');
+        }
+        const engineLabel = (data.engine === 'antigravity_cli' || data.engine === 'antigravity')
+          ? 'Antigravity CLI'
+          : 'Local Heuristic';
+        return applySinglePillarUpdate(pillarKey, extracted, `Pilar ${pillarName} diracik ulang via ${engineLabel}!`);
       }
+
+      // Cloud API single-pillar regeneration
+      const otherPillarsText = Object.entries(existingPillars)
+        .filter(([k, v]) => k !== pillarKey && v)
+        .map(([k, v]) => `[${k.toUpperCase()}]: ${v}`)
+        .join('\n\n');
+      const targetLangLabel = lang === 'id' ? 'Bahasa Indonesia (Indonesian)' : 'English';
+      const jsonKey = pillarKey === 'output' ? 'output_format' : pillarKey;
+      const singleSystemPrompt = `You are a Principal Prompt Architect.
+Regenerate ONLY the "${pillarKey}" pillar of a 5-Pillar Master Prompt so it is sharper, bespoke, anti-template, and seamlessly aligned with the other existing pillars.
+- Output language: STRICTLY ${targetLangLabel}.
+- Conciseness: ${conciseness === 'sharp' ? 'Sharp, dense, zero fluff' : 'Comprehensive and detailed'}.
+- Reasoning mode: ${archSpec.reasoningPolicy === 'strip_cot' ? 'NO CoT / NO <thinking> tags' : reasoning}.
+- Target architecture: ${archSpec.label} (${archSpec.id}).
+${personalization.audience ? `- Target Audience: ${personalization.audience}` : ''}
+${personalization.tone ? `- Tone & Style: ${personalization.toneLabel || personalization.tone}` : ''}
+${personalization.userProfile ? `- User Profile: ${personalization.userProfile}` : ''}
+${personalization.customConstraints ? `- Mandatory Custom Constraints: ${personalization.customConstraints}` : ''}
+
+Respond ONLY with a valid JSON object: { "${jsonKey}": "..." } (no markdown fences, no preamble).`;
+
+      const singleUserPrompt = `Raw user request:\n"""\n${rawText}\n"""\n\nExisting sibling pillars to align with:\n${otherPillarsText || '(none yet)'}`;
+      const aiText = await callLLMProvider({
+        provider,
+        apiKey,
+        model,
+        systemPrompt: singleSystemPrompt,
+        userPrompt: singleUserPrompt,
+        jsonMode: true,
+      });
+
+      let extracted = '';
+      try {
+        const parsed = parseAIJsonResponse(aiText);
+        extracted = pillarKey === 'output' ? parsed.outputFormat : (parsed[pillarKey] || '');
+      } catch (_) {
+        extracted = sanitizeAntiSlop(aiText);
+      }
+      if (!extracted) {
+        throw new Error('Respons Cloud AI untuk pilar kosong.');
+      }
+      return applySinglePillarUpdate(pillarKey, extracted, `Pilar ${pillarName} diracik ulang via Cloud AI!`);
+    } catch (err) {
+      console.warn(`Regenerasi AI pilar ${pillarKey} gagal, fallback ke Heuristic:`, err);
+      return regenerateSinglePillarHeuristic(
+        pillarKey,
+        rawText,
+        `Pilar ${pillarName} diracik ulang (Fallback Local Heuristic).`
+      );
+    } finally {
+      setGeneratingState(false);
     }
-    compileFinalPrompt();
-    autoResizeTextarea(targetEl);
-    showToast(`Pilar ${pillarName} berhasil diracik ulang!`);
-  }
+  })();
 }
 
 function togglePlatformDropdown() {
@@ -3441,16 +4371,26 @@ function ensureTag(str, tag) {
 
 async function generateWithAntigravity(rawText, options = {}) {
   const targetArch = resolveArchitectureId(options.targetArch || options.target_architecture || options.architecture || state.targetArch);
+  const personalization = getPersonalizationConfig(options);
   const res = await fetch('/api/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       raw_input: rawText,
+      raw_idea: rawText,
+      lang: options.lang || 'id',
+      reasoning: options.reasoning || 'cot',
       preset: options.preset || 'general',
       target_architecture: targetArch,
       architecture: targetArch,
       format_mode: options.formatMode || 'markdown',
       conciseness: options.conciseness || 'sharp',
+      audience: personalization.audience,
+      tone: personalization.toneLabel || personalization.tone,
+      tone_key: personalization.tone,
+      user_profile: personalization.userProfile,
+      custom_constraints: personalization.customConstraints,
+      effort: personalization.effort,
     }),
   });
   if (!res.ok) {
@@ -3504,5 +4444,8 @@ if (typeof module !== 'undefined' && module.exports) {
     isCloudOnlyModelName,
     normalizeAgyModelName,
     getCliFallbackToastMessage,
+    getPersonalizationConfig,
+    handlePersonalizationChange,
+    resetPersonalization,
   };
 }

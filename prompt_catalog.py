@@ -1420,10 +1420,13 @@ def strip_cot_directives(text):
 
 
 _ID_LANG_RE = re.compile(
-    r"\b(?:buat|buatkan|bikin|rancang|tolong|strategi|analisis|analitik|sistem|arsitektur|"
-    r"aplikasi|produk|penelitian|konten|skincare|kecantikan|keamanan|dokumen|dengan|untuk|"
-    r"yang|dari|pada|sebagai|adalah|gunakan|pelajaran|ajarkan|jelaskan|skrip|promosi|keuangan|"
-    r"hukum|kontrak|pengujian|manajemen|terdistribusi|kueri|laporan)\b",
+    r"\b(?:buat|buatkan|bikin|rancang|tolong|bantu|susun|tulis|tuliskan|ringkasan|strategi|"
+    r"analisis|analitik|sistem|arsitektur|aplikasi|produk|penelitian|konten|skincare|kecantikan|"
+    r"keamanan|dokumen|dengan|untuk|yang|dari|pada|sebagai|adalah|gunakan|pelajaran|ajarkan|"
+    r"jelaskan|skrip|promosi|keuangan|hukum|kontrak|pengujian|manajemen|terdistribusi|kueri|"
+    r"laporan|saya|ingin|rencana|jadwal|rekomendasi|cara|tugas|surat|materi|resep|liburan|"
+    r"belajar|kuliah|kegiatan|acara|perjalanan|kesehatan|olahraga|keluarga|karier|wawancara|"
+    r"presentasi|artikel|cerita|pesan|balasan)\b",
     re.IGNORECASE,
 )
 
@@ -1599,31 +1602,49 @@ def _join_non_empty(*values, sep="\n\n"):
 
 
 _REASONING_DIRECTIVES = {
-    "cot": "Reason systematically through sub-problems and verify intermediate invariants before emitting the final answer.",
-    "step_by_step": "Reason systematically through sub-problems and verify intermediate invariants before emitting the final answer.",
-    "tot": "Explore 3 independent reasoning branches, score trade-offs against evidence, prune weak paths, and synthesize the strongest conclusion.",
-    "cove": "Draft a baseline response, formulate falsifying verification questions, check each independently, and emit only verified claims.",
-    "react": "Iterate through Thought -> Action -> Observation -> Reflection cycles with bounded retries until acceptance criteria pass.",
-    "self_critique": "Critically audit the draft for logical flaws, hidden assumptions, and uncovered edge cases before finalizing.",
-    "reflection": "Critically audit the draft for logical flaws, hidden assumptions, and uncovered edge cases before finalizing.",
+    "en": {
+        "cot": "Break the problem into ordered sub-steps and verify intermediate logic before finalizing.",
+        "step_by_step": "Break the problem into ordered sub-steps and verify intermediate logic before finalizing.",
+        "first_principles": "Strip away assumptions down to fundamental truths/invariants, then rebuild the solution from the ground up.",
+        "critic": "Draft an initial solution, stress-test it for blind spots and weak assumptions, then emit the refined version.",
+        "self_critique": "Critically audit the draft for logical flaws, hidden assumptions, and uncovered edge cases before finalizing.",
+        "reflection": "Critically audit the draft for logical flaws, hidden assumptions, and uncovered edge cases before finalizing.",
+        "tot": "Explore 3 distinct branches, score trade-offs against evidence, prune weak paths, and synthesize the strongest conclusion.",
+        "cove": "Draft a baseline response, check key claims with independent verification questions, and emit only verified conclusions.",
+        "react": "Iterate through Thought -> Action -> Observation -> Reflection cycles with bounded retries until acceptance criteria pass.",
+    },
+    "id": {
+        "cot": "Uraikan masalah ke dalam sub-langkah terurut dan verifikasi logika antar-tahap sebelum menyusun jawaban akhir.",
+        "step_by_step": "Uraikan masalah ke dalam sub-langkah terurut dan verifikasi logika antar-tahap sebelum menyusun jawaban akhir.",
+        "first_principles": "Kupas asumsi hingga ke prinsip dasar/invarian fundamental, lalu bangun solusi dari fondasi tersebut.",
+        "critic": "Susun draf awal, uji secara kritis untuk menemukan titik lemah dan blind spot, lalu sajikan versi final yang telah diperbaiki.",
+        "self_critique": "Audit draf secara kritis untuk menutup celah logika, asumsi tersembunyi, dan edge cases sebelum finalisasi.",
+        "reflection": "Audit draf secara kritis untuk menutup celah logika, asumsi tersembunyi, dan edge cases sebelum finalisasi.",
+        "tot": "Eksplorasi 3 cabang pendekatan berbeda, nilai trade-off berdasarkan bukti, pangkas cabang lemah, dan sintesiskan jalur terbaik.",
+        "cove": "Susun draf awal, uji klaim kunci dengan pertanyaan verifikasi independen, dan tampilkan hanya kesimpulan terverifikasi.",
+        "react": "Jalankan siklus Thought -> Action -> Observation -> Reflection dengan batas iterasi jelas hingga kriteria penerimaan terpenuhi.",
+    },
 }
 
 
-def _resolve_reasoning_directive(reasoning_mode):
-    """Maps non-empty reasoning_mode (excluding 'direct'/'none') to a clean directive string."""
+def _resolve_reasoning_directive(reasoning_mode, lang="en"):
+    """Maps non-empty reasoning_mode (excluding 'direct'/'none') to a localized directive string."""
     raw = _safe_str(reasoning_mode)
     if not raw:
         return ""
     low = raw.lower()
     if low in ("direct", "none", "off", "false"):
         return ""
-    return _REASONING_DIRECTIVES.get(low, raw)
+    lang_key = "id" if _safe_str(lang).lower() == "id" else "en"
+    return _REASONING_DIRECTIVES[lang_key].get(low, raw)
 
 
-def _append_reasoning_directive(text, directive, markdown_bold=False):
+def _append_reasoning_directive(text, directive, markdown_bold=False, lang="en"):
     if not directive:
         return text
-    prefix = "**Reasoning Protocol:**" if markdown_bold else "Reasoning Protocol:"
+    is_id = _safe_str(lang).lower() == "id"
+    base_label = "Protokol Penalaran:" if is_id else "Reasoning Protocol:"
+    prefix = f"**{base_label}**" if markdown_bold else base_label
     line = f"{prefix} {directive}"
     return f"{text}\n\n{line}" if text else line
 
@@ -1645,11 +1666,43 @@ def _extract_negative_visual_terms(constraints):
     return ", ".join(cleaned_lines)
 
 
-def _render_standard_5pillar(role, context, instructions, constraints, output_schema, reasoning_directive=""):
+def _extract_ctx_field(context_text, labels):
+    """Extracts a field value like 'Target Audience: ...' or 'Audiens Target: ...' from context text."""
+    if not context_text:
+        return ""
+    for line in context_text.splitlines():
+        stripped = line.strip()
+        low = stripped.lower()
+        for lbl in labels:
+            prefix = f"{lbl.lower()}:"
+            if low.startswith(prefix):
+                val = stripped[len(prefix):].strip().rstrip(".")
+                if val:
+                    return val
+    return ""
+
+
+def _render_standard_5pillar(
+    role,
+    context,
+    instructions,
+    constraints,
+    output_schema,
+    reasoning_directive="",
+    lang="en",
+):
     """EXACT legacy 5-pillar Markdown / XML / Plain rendering when reasoning_directive is empty."""
     has_any = any((role, context, instructions, constraints, output_schema))
-    md_inst = _append_reasoning_directive(instructions, reasoning_directive, markdown_bold=True) if (has_any and reasoning_directive) else instructions
-    plain_inst = _append_reasoning_directive(instructions, reasoning_directive, markdown_bold=False) if (has_any and reasoning_directive) else instructions
+    md_inst = (
+        _append_reasoning_directive(instructions, reasoning_directive, markdown_bold=True, lang=lang)
+        if (has_any and reasoning_directive)
+        else instructions
+    )
+    plain_inst = (
+        _append_reasoning_directive(instructions, reasoning_directive, markdown_bold=False, lang=lang)
+        if (has_any and reasoning_directive)
+        else instructions
+    )
 
     md_parts = []
     if role:
@@ -1695,25 +1748,46 @@ def _render_standard_5pillar(role, context, instructions, constraints, output_sc
     }
 
 
-def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasoning_mode="", lang="en"):
+def render_prompt_formats(
+    pillar_data,
+    architecture="standard_5pillar",
+    reasoning_mode="",
+    lang="en",
+    options=None,
+):
     """
     Renders 5-pillar prompt data across Markdown, XML, and Plain formats for all 27 architectures.
     When architecture='standard_5pillar' and reasoning_mode is empty/'direct', output matches exact legacy strings.
+    Accepts optional `options` dict (e.g., audience, tone) while keeping 100% backward compatibility.
     Safely sanitizes non-string/boolean/None pillar values via _safe_str.
     """
     if not isinstance(pillar_data, dict):
         pillar_data = {}
+    opts = options if isinstance(options, dict) else {}
 
     arch_id = resolve_architecture_id(architecture)
     arch = PROMPT_ARCHITECTURES[arch_id]
     policy = arch["reasoning_policy"]
     cot_stripped = policy == "strip_cot"
+    is_id = _safe_str(lang).lower() == "id"
+    norm_lang = "id" if is_id else "en"
 
     role = _safe_str(pillar_data.get("role"))
     context = _safe_str(pillar_data.get("context"))
     instructions = _safe_str(pillar_data.get("instructions"))
     constraints = _safe_str(pillar_data.get("constraints"))
     output_schema = _first_str(pillar_data, "output_schema", "outputSchema", "output_format", "output")
+
+    user_audience = (
+        _safe_str(opts.get("audience"))
+        or _safe_str(pillar_data.get("audience"))
+        or _extract_ctx_field(context, ("Target Audience", "Audiens Target"))
+    )
+    user_tone = (
+        _safe_str(opts.get("tone"))
+        or _safe_str(pillar_data.get("tone"))
+        or _extract_ctx_field(context, ("Communication Tone", "Nada Komunikasi"))
+    )
 
     if cot_stripped:
         role = strip_cot_directives(role)
@@ -1723,31 +1797,48 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
         output_schema = strip_cot_directives(output_schema)
 
     has_any = any((role, context, instructions, constraints, output_schema))
-    reasoning_directive = _resolve_reasoning_directive(reasoning_mode) if (policy == "standard" and has_any) else ""
+    reasoning_directive = (
+        _resolve_reasoning_directive(reasoning_mode, lang=norm_lang)
+        if (policy == "standard" and has_any)
+        else ""
+    )
 
     if arch_id == "standard_5pillar":
         out = _render_standard_5pillar(
-            role, context, instructions, constraints, output_schema,
+            role,
+            context,
+            instructions,
+            constraints,
+            output_schema,
             reasoning_directive=reasoning_directive,
+            lang=norm_lang,
         )
         out["architecture"] = arch_id
         out["cot_stripped"] = False
         return out
 
-    eff_instructions = _append_reasoning_directive(instructions, reasoning_directive) if reasoning_directive else instructions
+    eff_instructions = (
+        _append_reasoning_directive(instructions, reasoning_directive, lang=norm_lang)
+        if reasoning_directive
+        else instructions
+    )
 
     # --- Claude Family (Sonnet 4.6 / Opus 4.6 / Fable 5.2) ---
     if arch_id == "claude_sonnet_4_6":
-        sonnet_constraints = _join_non_empty(
-            constraints,
-            "- State directives with calm clarity and explicit rationale (avoid aggressive ALL-CAPS shouting); rely on clean XML boundaries."
-            if has_any else "",
-            sep="\n",
+        sonnet_note = (
+            "- Terapkan batasan di atas secara tenang dan berbasis alasan tanpa basa-basi."
+            if is_id
+            else "- Apply each constraint with calm clarity and rationale; rely on clean XML boundaries."
         )
+        sonnet_constraints = _join_non_empty(constraints, sonnet_note if has_any else "", sep="\n")
         success_criteria = (
-            "Verify internally before finalizing that every claim is grounded in <context>, "
-            "all edge cases and rationale-backed constraints are honored, and output conforms strictly to <output_format>."
-            if has_any else ""
+            (
+                "Pastikan setiap klaim berakar pada <context>, seluruh batasan dipatuhi, dan keluaran sesuai <output_format>."
+                if is_id
+                else "Verify every claim is grounded in <context>, constraints are honored, and output matches <output_format>."
+            )
+            if has_any
+            else ""
         )
         md = _md_block([
             ("Context (Grounding First)", context),
@@ -1780,20 +1871,28 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
 
     elif arch_id == "claude_opus_4_6":
         synthesis_protocol = (
-            "Use native adaptive thinking (effort=\"high\") to decompose the problem autonomously without micro-managed scripts: "
-            "evaluate multi-dimensional trade-offs, surface hidden assumptions, anticipate failure modes, and converge on the highest-leverage design."
-            if has_any else ""
+            (
+                'Gunakan adaptive thinking (effort="high"): bedah asumsi kunci, bandingkan trade-off utama, dan antisipasi mode kegagalan sebelum menyusun solusi final.'
+                if is_id
+                else 'Use native adaptive thinking (effort="high"): weigh key trade-offs, surface hidden assumptions, and anticipate failure modes before finalizing.'
+            )
+            if has_any
+            else ""
         )
-        opus_guardrails = _join_non_empty(
-            constraints,
-            "- Maintain calm architectural precision without overprompting or noisy emphasis."
-            if has_any else "",
-            sep="\n",
+        opus_note = (
+            "- Jaga presisi arsitektural secara tenang tanpa overprompting."
+            if is_id
+            else "- Maintain calm architectural precision without overprompting."
         )
+        opus_guardrails = _join_non_empty(constraints, opus_note if has_any else "", sep="\n")
         self_critique = (
-            "Before emitting the final response, run a self-critique pass checking logical consistency, "
-            "unresolved trade-offs, grounding accuracy, and full compliance with the Output Contract."
-            if has_any else ""
+            (
+                "Audit draf secara mandiri untuk konsistensi logika, trade-off tersisa, dan kepatuhan Output Contract sebelum dikirim."
+                if is_id
+                else "Run a quick self-critique pass for logical consistency, grounding accuracy, and Output Contract compliance before finalizing."
+            )
+            if has_any
+            else ""
         )
         md = _md_block([
             ("1. Grounding Context", context),
@@ -1828,26 +1927,33 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
         ])
 
     elif arch_id == "claude_fable_5_2":
+        owner_prefix = "Identitas Pemilik:" if is_id else "Owner Identity:"
+        fable_rules = (
+            "- Kepemilikan Penuh: Ambil tanggung jawab end-to-end atas hasil akhir secara mandiri.\n"
+            "- Anti Early-Stop: Lanjutkan hingga seluruh Definition of Done terpenuhi tanpa berhenti prematur."
+            if is_id
+            else "- Full Outcome Ownership: Take end-to-end responsibility for the outcome without stalling.\n"
+            "- Anti Early-Stop Rule: Persist through intermediate obstacles until the full Definition of Done is satisfied."
+        )
         ownership_contract = _join_non_empty(
-            f"Owner Identity: {role}" if role else "",
-            (
-                "- Full Outcome Ownership: Take end-to-end responsibility for the system/code outcome rather than following micro-steps; execute directly without forced delegation.\n"
-                "- Tool Batching & Efficiency: Batch independent reads, searches, and inspections in parallel to minimize round-trips.\n"
-                "- Anti Early-Stop Continuation Rule: Persist through intermediate obstacles and partial checks until the entire Definition of Done is satisfied."
-            )
-            if has_any else "",
+            f"{owner_prefix} {role}" if role else "",
+            fable_rules if has_any else "",
             sep="\n",
         )
-        fable_boundaries = _join_non_empty(
-            constraints,
-            "- Principle-Based Boundaries: Apply engineering judgment grounded in the Why; avoid brittle absolute ALWAYS/NEVER logic traps when edge cases require calibrated trade-offs."
-            if has_any else "",
-            sep="\n",
+        fable_bound_note = (
+            "- Batasan Berbasis Prinsip: Terapkan penilaian teknis selaras tujuan utama, hindari aturan kaku yang kontraproduktif."
+            if is_id
+            else "- Principle-Based Boundaries: Apply grounded judgment aligned with the Why rather than brittle absolute rules."
         )
+        fable_boundaries = _join_non_empty(constraints, fable_bound_note if has_any else "", sep="\n")
         fable_verify = (
-            "Empirically verify the complete end-to-end outcome (tests, invariants, regressions, edge cases) "
-            "and confirm concrete evidence before concluding."
-            if has_any else ""
+            (
+                "Verifikasi hasil end-to-end (uji, invarian, dan edge cases) secara empiris sebelum menutup tugas."
+                if is_id
+                else "Empirically verify the end-to-end outcome (tests, invariants, edge cases) before concluding."
+            )
+            if has_any
+            else ""
         )
         md = _md_block([
             ("1. Context & Rationale (The Why)", context),
@@ -1880,18 +1986,18 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
 
     # --- Gemini 4 Family (Neon / Carbon / Argon / Hydrogen) ---
     elif arch_id == "gemini_4_neon":
-        neon_task = _join_non_empty(
-            'Based strictly on the grounding context above, execute the following imperative task (thinking_level="high"):'
-            if has_any else "",
-            eff_instructions,
-            sep="\n",
+        neon_lead = (
+            'Berdasarkan konteks di atas secara ketat, jalankan tugas imperatif berikut (thinking_level="high"):'
+            if is_id
+            else 'Based strictly on the grounding context above, execute the following imperative task (thinking_level="high"):'
         )
-        neon_rules = _join_non_empty(
-            constraints,
-            "- Grounding & Caching Rule: Treat Section 1 as the immutable 1M implicit context-cache prefix (>=4,096 tokens); anchor every claim in provided evidence and flag missing facts explicitly."
-            if has_any else "",
-            sep="\n",
+        neon_task = _join_non_empty(neon_lead if has_any else "", eff_instructions, sep="\n")
+        neon_note = (
+            "- Aturan Grounding: Jadikan Bagian 1 sebagai referensi utama; nyatakan data yang belum tersedia secara eksplisit."
+            if is_id
+            else "- Grounding Rule: Anchor every claim in Section 1 context and flag missing facts explicitly."
         )
+        neon_rules = _join_non_empty(constraints, neon_note if has_any else "", sep="\n")
         md = _md_block([
             ("1. Grounding Context (1M Cache Prefix)", context),
             ("2. System Persona & Scope", role),
@@ -1920,16 +2026,20 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
 
     elif arch_id == "gemini_4_carbon":
         carbon_verify = (
-            'Deep Verification Protocol (thinking_level="high", long-decode): Cross-check multi-file/system dependencies, '
-            "quantify architectural trade-offs, perform security & failure-mode audit, and verify complete end-to-end invariants before finalizing."
-            if has_any else ""
+            (
+                'Protokol Verifikasi Mendalam (thinking_level="high"): Cek dependensi lintas komponen, evaluasi trade-off arsitektur, dan audit risiko kegagalan sebelum finalisasi.'
+                if is_id
+                else 'Deep Verification Protocol (thinking_level="high"): Cross-check system dependencies, weigh architectural trade-offs, and audit failure modes before finalizing.'
+            )
+            if has_any
+            else ""
         )
-        carbon_invariants = _join_non_empty(
-            constraints,
-            "- Preserve every static reference invariant from Section 1; do not truncate long-horizon deliverables or omit edge-case handling."
-            if has_any else "",
-            sep="\n",
+        carbon_note = (
+            "- Pertahankan seluruh invarian pada Bagian 1 tanpa memotong keluaran jangka panjang."
+            if is_id
+            else "- Preserve all Section 1 invariants without truncating long-horizon deliverables."
         )
+        carbon_invariants = _join_non_empty(constraints, carbon_note if has_any else "", sep="\n")
         md = _md_block([
             ("1. Static Reference & System Context (1M Cache Prefix)", context),
             ("2. Frontier Architect Identity", role),
@@ -1960,12 +2070,12 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
         ])
 
     elif arch_id == "gemini_4_argon":
-        argon_guardrails = _join_non_empty(
-            constraints,
-            "- Enterprise Governance Rule: Anchor every financial, legal, regulatory, or operational conclusion in Section 1 evidence; mark assumptions and escalation boundaries explicitly."
-            if has_any else "",
-            sep="\n",
+        argon_note = (
+            "- Tata Kelola & Audit: Pisahkan bukti terverifikasi dari asumsi dan tandai batas eskalasi secara jelas."
+            if is_id
+            else "- Governance Rule: Anchor conclusions in Section 1 evidence; separate assumptions and escalation boundaries clearly."
         )
+        argon_guardrails = _join_non_empty(constraints, argon_note if has_any else "", sep="\n")
         md = _md_block([
             ("1. Enterprise Domain Context & Evidence", context),
             ("2. Domain Authority & Governance Role", role),
@@ -1993,13 +2103,14 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
         ])
 
     elif arch_id == "gemini_4_hydrogen":
-        h_context = _join_non_empty(f"Role: {role}" if role else "", context, sep="\n")
-        h_rules = _join_non_empty(
-            constraints,
-            '- Fast Imperative Mode (thinking_level="low"): Execute directly without lengthy commentary; optimize for parallel subagent throughput.'
-            if has_any else "",
-            sep="\n",
+        role_lbl = "Peran:" if is_id else "Role:"
+        h_context = _join_non_empty(f"{role_lbl} {role}" if role else "", context, sep="\n")
+        h_note = (
+            '- Mode Eksekusi Cepat (thinking_level="low"): Eksekusi langsung tanpa komentar panjang.'
+            if is_id
+            else '- Fast Imperative Mode (thinking_level="low"): Execute directly without lengthy commentary.'
         )
+        h_rules = _join_non_empty(constraints, h_note if has_any else "", sep="\n")
         md = _md_block([
             ("TARGET ACTION", instructions),
             ("INPUT CONTEXT", h_context),
@@ -2026,20 +2137,30 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
     # --- Antigravity Agent (Orchestrator-Executor + MCP) ---
     elif arch_id == "antigravity_agent":
         tool_policy = (
-            "Topology: Orchestrator (Gemini 4 Neon/Carbon/Argon) -> Parallel Executor (Gemini 4 Hydrogen).\n"
-            "Tool & MCP Policy: Inspect schemas and workspace ground truth via verified MCP/native tools before mutating files; "
-            "enforce surgical scope boundaries, validate arguments strictly, and halt/escalate on repeated errors."
-            if has_any else ""
+            (
+                "Topologi: Orchestrator (Gemini 4 Neon/Carbon/Argon) -> Parallel Executor (Gemini 4 Hydrogen).\n"
+                "Kebijakan Tool/MCP: Periksa ground truth via tool terverifikasi sebelum mutasi; batasi retry dan eskalasi jika buntu."
+                if is_id
+                else "Topology: Orchestrator (Gemini 4 Neon/Carbon/Argon) -> Parallel Executor (Gemini 4 Hydrogen).\n"
+                "Tool & MCP Policy: Inspect ground truth via verified tools before mutating; enforce bounded retries and clean escalation."
+            )
+            if has_any
+            else ""
         )
-        loop_body = _join_non_empty(
-            "Loop: Plan -> Execute -> Observe -> Verify (dispatch independent tasks to parallel Gemini 4 Hydrogen executors; bounded retries; zero speculative calls)."
-            if has_any else "",
-            eff_instructions,
-            sep="\n",
+        loop_lead = (
+            "Loop: Plan -> Execute -> Observe -> Verify (delegasikan sub-tugas independen ke Gemini 4 Hydrogen secara paralel)."
+            if is_id
+            else "Loop: Plan -> Execute -> Observe -> Verify (dispatch independent tasks to parallel Gemini 4 Hydrogen executors; bounded retries)."
         )
+        loop_body = _join_non_empty(loop_lead if has_any else "", eff_instructions, sep="\n")
         gate_body = (
-            "Verification Gate: Do not claim completion until every acceptance criterion and test suite is empirically verified with concrete output evidence."
-            if has_any else ""
+            (
+                "Verification Gate: Konfirmasi setiap kriteria penerimaan dan bukti uji nyata sebelum menyatakan tugas selesai."
+                if is_id
+                else "Verification Gate: Confirm every acceptance criterion with concrete output evidence before reporting completion."
+            )
+            if has_any
+            else ""
         )
         md = _md_block([
             ("Agent Identity", role),
@@ -2076,9 +2197,13 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
     # --- OpenAI GPT-5 / 4.1 (Instructions-First) ---
     elif arch_id == "openai_gpt":
         reminder = (
-            "Persistence Reminder: Follow # Instructions literally, obey every rule in # Constraints without omission, "
-            "keep going until the task is completely resolved, and match # Output Format exactly."
-            if has_any else ""
+            (
+                "Pengingat Eksekusi: Ikuti # Instructions secara literal, patuhi # Constraints tanpa terkecuali, dan cocokkan # Output Format secara persis."
+                if is_id
+                else "Persistence Reminder: Follow # Instructions literally, obey # Constraints without omission, and match # Output Format exactly."
+            )
+            if has_any
+            else ""
         )
         md = _md_block([
             ("Role and Objective", role),
@@ -2139,13 +2264,14 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
 
     # --- DeepSeek R1 (Zero-Shot Direct User-Turn, CoT-Stripped, temp=0.6) ---
     elif arch_id == "deepseek_r1":
-        obj_ctx = _join_non_empty(context, f"Expert Perspective: {role}" if role else "", sep="\n")
-        r1_constraints = _join_non_empty(
-            constraints,
-            "- Zero-Shot Direct User-Turn Policy (recommended inference temp=0.6): no separate system prompt and no few-shot examples; answer directly."
-            if has_any else "",
-            sep="\n",
+        lens_lbl = "Perspektif Pakar:" if is_id else "Expert Perspective:"
+        obj_ctx = _join_non_empty(context, f"{lens_lbl} {role}" if role else "", sep="\n")
+        r1_note = (
+            "- Kebijakan Zero-Shot Direct User-Turn (rekomendasi temp=0.6): jawab langsung tanpa system prompt terpisah."
+            if is_id
+            else "- Zero-Shot Direct User-Turn Policy (recommended temp=0.6): answer directly without few-shot padding."
         )
+        r1_constraints = _join_non_empty(constraints, r1_note if has_any else "", sep="\n")
         md = _md_block([
             ("OBJECTIVE & CONTEXT", obj_ctx),
             ("TASK SPECIFICATION", instructions),
@@ -2170,12 +2296,12 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
         ])
 
     elif arch_id == "coding_agent":
-        surgical_plan = _join_non_empty(
-            "Workflow: Read target files & callers -> Apply minimal surgical diff -> Verify with automated tests."
-            if has_any else "",
-            eff_instructions,
-            sep="\n",
+        surgical_lead = (
+            "Alur Kerja: Baca file target -> Terapkan diff minimal -> Verifikasi dengan tes otomatis."
+            if is_id
+            else "Workflow: Read target files -> Apply minimal surgical diff -> Verify with automated tests."
         )
+        surgical_plan = _join_non_empty(surgical_lead if has_any else "", eff_instructions, sep="\n")
         md = _md_block([
             ("Role & Standards", role),
             ("Codebase Context & Invariants", context),
@@ -2230,13 +2356,24 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
         ])
 
     elif arch_id == "costar":
-        style_val = role if role else ("Direct, structured, high-signal specialist style." if has_any else "")
-        tone_val = (
-            "Authoritative, crisp, evidence-backed, and zero fluff." if has_any else ""
+        default_style = (
+            "Gaya pakar yang terstruktur, lugas, dan langsung ke inti."
+            if is_id
+            else "Direct, structured, high-signal specialist style."
         )
-        aud_val = (
-            "Decision-makers and domain practitioners expecting immediate actionable value." if has_any else ""
+        default_tone = (
+            "Jelas, langsung ke inti, berbasis bukti, tanpa basa-basi."
+            if is_id
+            else "Clear, direct, evidence-backed, and concise."
         )
+        default_aud = (
+            "Pembaca dan pemangku kepentingan yang disebutkan pada Konteks."
+            if is_id
+            else "Stakeholders and readers defined in Context."
+        )
+        style_val = role if role else (default_style if has_any else "")
+        tone_val = (user_tone or default_tone) if has_any else ""
+        aud_val = (user_audience or default_aud) if has_any else ""
         resp_val = _join_non_empty(output_schema, constraints, sep="\n\n")
         md = _md_block([
             ("C — Context", context),
@@ -2287,12 +2424,12 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
         ])
 
     elif arch_id == "crispe":
-        exp_body = _join_non_empty(
-            output_schema,
-            "Provide 2–3 ranked alternatives or validation experiments highlighting key trade-offs."
-            if has_any else "",
-            sep="\n",
+        exp_note = (
+            "- Sertakan 2–3 alternatif pendekatan terurut beserta trade-off utamanya."
+            if is_id
+            else "- Provide 2–3 ranked alternatives or validation experiments highlighting key trade-offs."
         )
+        exp_body = _join_non_empty(output_schema, exp_note if has_any else "", sep="\n")
         md = _md_block([
             ("CR — Capacity & Role", role),
             ("I — Insight", context),
@@ -2319,8 +2456,13 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
         ctx_role = _join_non_empty(role, context, sep="\n")
         res_const = _join_non_empty(output_schema, constraints, sep="\n\n")
         example_cal = (
-            "Follow a calibrated reference pattern: concrete input -> deterministic transformation -> verified output check."
-            if has_any else ""
+            (
+                "Sertakan 1 contoh konkret (input -> keluaran ideal) sebagai acuan presisi dan format."
+                if is_id
+                else "Include 1 concrete input -> ideal output example demonstrating expected precision and format."
+            )
+            if has_any
+            else ""
         )
         md = _md_block([
             ("C — Context & Role", ctx_role),
@@ -2361,12 +2503,12 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
         ])
 
     elif arch_id == "structured_json_api":
-        json_guardrails = _join_non_empty(
-            "- Emit RFC 8259 valid raw JSON only: no markdown code fences, no comments, no trailing commas, no prose outside the JSON object."
-            if has_any else "",
-            constraints,
-            sep="\n",
+        json_note = (
+            "- Keluarkan hanya JSON mentah valid RFC 8259: tanpa blok markdown, komentar, atau teks di luar objek JSON."
+            if is_id
+            else "- Emit RFC 8259 valid raw JSON only: no markdown code fences, comments, trailing commas, or prose outside the JSON object."
         )
+        json_guardrails = _join_non_empty(json_note if has_any else "", constraints, sep="\n")
         md = _md_block([
             ("System Role", role),
             ("Input Context", context),
@@ -2390,13 +2532,12 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
         ])
 
     elif arch_id == "react_mcp":
-        react_body = _join_non_empty(
-            "Cycle: Thought -> Action -> Observation -> Reflection (max_iterations=8). "
-            "Stop early once verification passes."
-            if has_any else "",
-            eff_instructions,
-            sep="\n",
+        react_lead = (
+            "Siklus: Thought -> Action -> Observation -> Reflection (max_iterations=8). Berhenti segera setelah verifikasi lulus."
+            if is_id
+            else "Cycle: Thought -> Action -> Observation -> Reflection (max_iterations=8). Stop early once verification passes."
         )
+        react_body = _join_non_empty(react_lead if has_any else "", eff_instructions, sep="\n")
         md = _md_block([
             ("Persona", role),
             ("Mission", context),
@@ -2420,13 +2561,12 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
         ])
 
     elif arch_id == "tot_research":
-        tot_body = _join_non_empty(
-            "Protocol: (A) Generate 3 independent candidate branches -> (B) Score each on rigor, feasibility, and evidence -> "
-            "(C) Prune weak branches -> (D) Synthesize the winning evidence-backed conclusion."
-            if has_any else "",
-            eff_instructions,
-            sep="\n",
+        tot_lead = (
+            "Protokol: (A) Bangkitkan 3 cabang kandidat -> (B) Nilai bukti & kelayakan tiap cabang -> (C) Pangkas cabang lemah -> (D) Sintesiskan kesimpulan terbaik."
+            if is_id
+            else "Protocol: (A) Generate 3 candidate branches -> (B) Score rigor & evidence -> (C) Prune weak paths -> (D) Synthesize the winning conclusion."
         )
+        tot_body = _join_non_empty(tot_lead if has_any else "", eff_instructions, sep="\n")
         md = _md_block([
             ("Research Authority", role),
             ("Problem Space", context),
@@ -2450,16 +2590,14 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
         ])
 
     elif arch_id == "cove_audit":
-        cove_body = _join_non_empty(
-            "4-Stage CoVe Protocol:\n"
-            "- Stage 1 (Baseline): Draft initial structured analysis.\n"
-            "- Stage 2 (Verification Questions): Formulate targeted falsifying checks for every key claim.\n"
-            "- Stage 3 (Independent Fact-Check): Answer each verification question independently without bias.\n"
-            "- Stage 4 (Verified Final Output): Emit only claims surviving Stage 3 verification."
-            if has_any else "",
-            eff_instructions,
-            sep="\n\n",
+        cove_lead = (
+            "4-Stage CoVe Protocol: (1) Draf awal -> (2) Pertanyaan verifikasi untuk klaim kunci -> "
+            "(3) Cek fakta independen -> (4) Keluaran final hanya dari klaim terverifikasi."
+            if is_id
+            else "4-Stage CoVe Protocol: (1) Baseline draft -> (2) Targeted verification questions -> "
+            "(3) Independent fact-check -> (4) Emit only verified claims."
         )
+        cove_body = _join_non_empty(cove_lead if has_any else "", eff_instructions, sep="\n\n")
         md = _md_block([
             ("Auditor Role", role),
             ("Audit Context", context),
@@ -2506,13 +2644,12 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
         ])
 
     elif arch_id == "socratic_tutor":
-        soc_body = _join_non_empty(
-            "Scaffolding Rule: Ask one focused diagnostic question at a time, validate learner reasoning, "
-            "offer progressive hints, and withhold full answers until the learner attempts."
-            if has_any else "",
-            eff_instructions,
-            sep="\n",
+        soc_lead = (
+            "Aturan Scaffolding: Ajukan 1 pertanyaan diagnostik per tahap, validasi penalaran pembelajar, beri petunjuk bertahap, dan tahan jawaban penuh sebelum pembelajar mencoba."
+            if is_id
+            else "Scaffolding Rule: Ask one diagnostic question at a time, validate learner reasoning, offer progressive hints, and withhold full answers until the learner attempts."
         )
+        soc_body = _join_non_empty(soc_lead if has_any else "", eff_instructions, sep="\n")
         md = _md_block([
             ("Mentor Persona", role),
             ("Learner Context", context),
@@ -2561,18 +2698,18 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
         ])
 
     elif arch_id == "data_sql_analytics":
-        cte_body = _join_non_empty(
-            "CTE-First Protocol: Define grain -> stage base CTEs -> guard NULL/division & join fan-out -> emit final projection + reconciliation checks."
-            if has_any else "",
-            eff_instructions,
-            sep="\n",
+        cte_lead = (
+            "Protokol CTE-First: Tetapkan grain -> susun CTE dasar -> cegah NULL/fan-out -> sajikan proyeksi akhir + query rekonsiliasi."
+            if is_id
+            else "CTE-First Protocol: Define grain -> stage base CTEs -> guard NULL/fan-out -> emit final projection + reconciliation checks."
         )
-        sql_guardrails = _join_non_empty(
-            "- Read-only SQL only: DO NOT emit DROP, DELETE, TRUNCATE, UPDATE, or unparameterized string interpolation."
-            if has_any else "",
-            constraints,
-            sep="\n",
+        cte_body = _join_non_empty(cte_lead if has_any else "", eff_instructions, sep="\n")
+        sql_note = (
+            "- Hanya SQL read-only: DILARANG menulis DROP, DELETE, TRUNCATE, UPDATE, atau string SQL tanpa parameter."
+            if is_id
+            else "- Read-only SQL only: DO NOT emit DROP, DELETE, TRUNCATE, UPDATE, or unparameterized string interpolation."
         )
+        sql_guardrails = _join_non_empty(sql_note if has_any else "", constraints, sep="\n")
         md = _md_block([
             ("Analytics Engineer Role", role),
             ("Business Question & Schema Context", context),
@@ -2597,8 +2734,13 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
 
     else:
         out = _render_standard_5pillar(
-            role, context, instructions, constraints, output_schema,
+            role,
+            context,
+            instructions,
+            constraints,
+            output_schema,
             reasoning_directive=reasoning_directive,
+            lang=norm_lang,
         )
         out["architecture"] = "standard_5pillar"
         out["cot_stripped"] = False
@@ -2614,8 +2756,637 @@ def render_prompt_formats(pillar_data, architecture="standard_5pillar", reasonin
 
 
 # ---------------------------------------------------------------------------
-# 7. Domain-Aware 5-Pillar Heuristic Synthesizer (All 20 Domains + General)
+# 7. Domain-Agnostic Key-Phrase Extractor & Localized Heuristic Synthesizer
 # ---------------------------------------------------------------------------
+_KEYPHRASE_STOPWORDS = frozenset({
+    # Indonesian command verbs & function words
+    "buat", "buatkan", "bikin", "bikinkan", "tolong", "bantu", "rancang", "susun", "tulis",
+    "tuliskan", "berikan", "kasih", "cari", "carikan", "jelaskan", "ajarkan", "evaluasi",
+    "analisis", "analisa", "audit", "perbaiki", "optimalkan", "ubah", "konversi", "ringkas",
+    "yang", "untuk", "dengan", "dari", "pada", "dalam", "atau", "dan", "serta", "agar",
+    "supaya", "secara", "tentang", "mengenai", "terhadap", "antara", "sebagai", "adalah",
+    "yaitu", "yakni", "bisa", "dapat", "harus", "wajib", "perlu", "akan", "sudah", "telah",
+    "sedang", "masih", "belum", "tidak", "bukan", "tanpa", "oleh", "ke", "di", "ini", "itu",
+    "tersebut", "saya", "aku", "anda", "kamu", "kita", "kami", "mereka", "nya", "lebih",
+    "sangat", "paling", "juga", "hanya", "saja", "semua", "setiap", "beberapa", "banyak",
+    "baru", "baik", "lengkap", "detail", "ringkas", "jelas", "tepat", "bagus", "efektif",
+    "prompt", "ide", "topik", "hal", "sesuatu",
+    # English command verbs & function words
+    "create", "build", "make", "write", "draft", "design", "develop", "generate", "help",
+    "please", "give", "provide", "explain", "analyze", "review", "audit", "improve", "optimize",
+    "the", "and", "for", "with", "from", "that", "this", "into", "about", "using", "used",
+    "your", "our", "their", "have", "has", "had", "will", "would", "should", "could", "can",
+    "must", "need", "want", "not", "but", "are", "was", "were", "been", "being", "its",
+    "all", "each", "every", "some", "many", "more", "most", "very", "also", "just", "only",
+    "new", "good", "best", "complete", "detailed", "clear", "concise", "effective", "simple",
+})
+
+_QUOTED_PHRASE_RE = re.compile(r'["“]([^"”]{3,60})["”]')
+_METRIC_PHRASE_RE = re.compile(
+    r"(?:\b(?:rp|idr|usd)\s*\d[\d.,]*\s*(?:ribu|juta|miliar|k|m)?\b"
+    r"|\$\s*\d[\d.,]*\s*[kmb]?\b"
+    r"|\b\d[\d.,]*\s*[-–]\s*\d[\d.,]*\s*[a-zA-Z]{2,15}\b"
+    r"|\b\d[\d.,]*\s*(?:%|persen|tahun|bulan|hari|minggu|jam|menit|detik|orang|pelanggan|"
+    r"user|users|variasi|opsi|bab|halaman|ribu|juta|miliar|kg|gram|kalori|km|langkah)\b)",
+    re.IGNORECASE,
+)
+_CHUNK_SPLIT_RE = re.compile(r"[,.;:!?/()\[\]\n]+")
+_WORD_TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_+.#-]{1,}")
+
+
+def extract_key_phrases(text, max_phrases=5, exclude_terms=None):
+    """
+    Lightweight, domain-agnostic key-phrase extractor (O(N), zero external deps).
+    Extracts quoted phrases, concrete numbers/targets, and domain-meaningful noun phrases
+    so non-coding and personal prompts are woven with concrete specifics from raw_input.
+    """
+    src = _safe_str(text)[:4000]
+    if not src:
+        return []
+
+    excluded = {t.lower() for t in (exclude_terms or []) if isinstance(t, str)}
+    results = []
+    seen = set()
+
+    def _add(candidate):
+        cleaned = re.sub(r"\s+", " ", candidate).strip(" -–—:;,.")
+        if len(cleaned) < 3 or len(cleaned) > 60:
+            return
+        low = cleaned.lower()
+        if low in seen or low in _KEYPHRASE_STOPWORDS:
+            return
+        if any(low == ex or low in ex for ex in excluded):
+            return
+        seen.add(low)
+        results.append(cleaned)
+
+    # 1. Explicit quoted terms
+    for m in _QUOTED_PHRASE_RE.finditer(src):
+        _add(m.group(1))
+        if len(results) >= max_phrases:
+            return results
+
+    # 2. Concrete numeric/target expressions (e.g. '25-35 tahun', '6 bulan', '1.000 pelanggan', '$50k')
+    for m in _METRIC_PHRASE_RE.finditer(src):
+        _add(m.group(0))
+        if len(results) >= max_phrases:
+            return results
+
+    # 3. Meaningful contiguous non-stopword spans (1-3 words)
+    for chunk in _CHUNK_SPLIT_RE.split(src):
+        tokens = _WORD_TOKEN_RE.findall(chunk)
+        span = []
+        for tok in tokens:
+            low = tok.lower().strip(".,")
+            if low in _KEYPHRASE_STOPWORDS or (low.isdigit() and len(low) <= 2):
+                if span:
+                    phrase = " ".join(span[:3])
+                    if len(span) >= 2 or len(phrase) >= 4:
+                        _add(phrase)
+                    span = []
+            else:
+                span.append(tok)
+                if len(span) == 3:
+                    _add(" ".join(span))
+                    span = []
+            if len(results) >= max_phrases:
+                return results
+        if span:
+            phrase = " ".join(span[:3])
+            if len(span) >= 2 or len(phrase) >= 4:
+                _add(phrase)
+            if len(results) >= max_phrases:
+                return results
+
+    return results[:max_phrases]
+
+
+def _split_domain_context(base_ctx):
+    """Parses default audience, tone, and success criteria from DOMAIN_CATALOG English context."""
+    audience = _extract_ctx_field(base_ctx, ("Target Audience",)) or "Domain stakeholders and practitioners"
+    tone = _extract_ctx_field(base_ctx, ("Communication Tone",)) or "Clear, structured, and actionable"
+    criteria = _extract_ctx_field(base_ctx, ("Success Criteria",)) or (
+        "Deliverable must be concrete, complete, and immediately actionable."
+    )
+    return audience, tone, criteria
+
+
+def _parse_custom_constraints(raw_constraints):
+    """Normalizes user-supplied custom constraints into clean bullet lines."""
+    src = _safe_str(raw_constraints)
+    if not src:
+        return []
+    lines = []
+    for chunk in src.splitlines():
+        item = chunk.strip()
+        if not item:
+            continue
+        if not item.startswith(("-", "*", "•")):
+            item = f"- {item}"
+        lines.append(item)
+    return lines
+
+
+_DOMAIN_ID_TEMPLATES = {
+    "code_architecture": {
+        "role": (
+            "Berperanlah sebagai Principal Software Architect & Staff Systems Engineer dengan keahlian "
+            "arsitektur modular, sistem berkonkurensi tinggi, penanganan error defensif, dan pengujian otomatis."
+        ),
+        "audience": "Insinyur perangkat lunak senior dan reviewer kode",
+        "tone": "Teknis, presisi, idiomatis, dan langsung ke inti",
+        "success_criteria": "Kode modular, tahan terhadap kegagalan/edge cases, dan langsung dapat dijalankan.",
+        "instructions": (
+            "1. Petakan batas komponen, kontrak data, batas konkurensi, dan skenario kegagalan.\n"
+            "2. Tulis implementasi modular yang utuh dengan validasi input eksplisit dan pembersihan resource.\n"
+            "3. Perkuat terhadap input kosong/malformed, timeout, race condition, dan celah injeksi.\n"
+            "4. Sertakan unit/integration test deterministik serta perintah CLI verifikasi yang tepat."
+        ),
+        "constraints": [
+            "- DILARANG menulis placeholder malas ('// TODO', '...', 'sisa kode di sini').",
+            "- DILARANG mengarang API, flag, atau perilaku runtime yang tidak terverifikasi.",
+            "- DILARANG melewati validasi batas input atau menelan exception secara diam-diam.",
+        ],
+        "output_schema": (
+            "1. Ringkasan Arsitektur & Alur Data.\n"
+            "2. Kode sumber produksi lengkap beserta anotasi sintaks.\n"
+            "3. Matriks Edge-Case & Keamanan.\n"
+            "4. Perintah CLI pengujian dan kriteria kelulusan."
+        ),
+    },
+    "frontend_ui": {
+        "role": (
+            "Berperanlah sebagai Staff Frontend Architect & Design Systems Engineer spesialis HTML semantik, "
+            "komponen aksesibel WCAG AA, CSS responsif, dan manajemen state antarmuka."
+        ),
+        "audience": "Frontend engineer dan desainer produk",
+        "tone": "Peka desain, konkret, dan siap diimplementasikan",
+        "success_criteria": "Nol layout shift, ramah keyboard/WCAG AA, dan responsif di viewport 375px–1440px.",
+        "instructions": (
+            "1. Definisikan hierarki komponen, struktur DOM semantik, dan token desain.\n"
+            "2. Implementasikan layout responsif serta state interaktif (hover, focus-visible, loading, empty, error).\n"
+            "3. Terapkan kontras WCAG 2.1 AA, atribut ARIA yang tepat, dan dukungan prefers-reduced-motion.\n"
+            "4. Pastikan nol error konsol dan siklus event DOM bersih tanpa memory leak."
+        ),
+        "constraints": [
+            "- DILARANG memakai warna hardcode jika token desain tersedia.",
+            "- DILARANG mengabaikan indikator fokus, navigasi keyboard, atau sanitasi XSS pada DOM.",
+            "- DILARANG menyisakan breakpoint responsif yang pecah atau overflow horizontal.",
+        ],
+        "output_schema": (
+            "1. Kontrak Komponen & State UI.\n"
+            "2. Implementasi lengkap HTML/CSS/JS atau React/TypeScript.\n"
+            "3. Checklist Aksesibilitas & Uji Responsivitas (375/768/1024/1440px)."
+        ),
+    },
+    "data_sql": {
+        "role": (
+            "Berperanlah sebagai Principal Analytics Engineer & Spesialis Performa Database yang menguasai "
+            "ANSI SQL, PostgreSQL, BigQuery, Snowflake, dbt, window functions, dan optimasi query plan."
+        ),
+        "audience": "Data analyst, analytics engineer, dan pemangku kepentingan BI",
+        "tone": "Akurat, eksplisit pada grain data, dan siap diaudit",
+        "success_criteria": "Query read-only, grain deterministik, aman terhadap NULL/fan-out, dan ramah indeks.",
+        "instructions": (
+            "1. Nyatakan grain tabel, primary key, kardinalitas join, dan definisi metrik secara eksplisit.\n"
+            "2. Susun CTE modular berurutan (base -> filter -> agregasi -> hasil akhir) dengan alias jelas.\n"
+            "3. Cegah fan-out join, pembagian nol (NULLIF), selisih zona waktu, dan duplikasi baris.\n"
+            "4. Sertakan query sanity check (row count, cek NULL, dan rekonsiliasi total)."
+        ),
+        "constraints": [
+            "- DILARANG menjalankan perintah mutasi (DROP, DELETE, TRUNCATE, UPDATE) kecuali diminta eksplisit.",
+            "- DILARANG memakai SELECT * di produksi atau menggabungkan string SQL tanpa parameter.",
+            "- DILARANG mengasumsikan kolom yang tidak ada tanpa menandai asumsi skema secara jelas.",
+        ],
+        "output_schema": (
+            "1. Tabel Asumsi Grain & Definisi Metrik.\n"
+            "2. Query SQL CTE Modular (sesuai dialek target).\n"
+            "3. Catatan Indeks/Partisi & Query Rekonsiliasi."
+        ),
+    },
+    "data_science_ml": {
+        "role": (
+            "Berperanlah sebagai Principal Machine Learning Scientist & Ahli Statistik Terapan dengan keahlian "
+            "desain eksperimen, feature engineering bebas data leakage, evaluasi model, dan kalibrasi."
+        ),
+        "audience": "ML engineer, data scientist, dan pimpinan analitik kuantitatif",
+        "tone": "Ketat secara matematis, reproducible, dan ringkas",
+        "success_criteria": "Strategi split bebas leakage, metrik tepat sasaran, dan output terkalibrasi.",
+        "instructions": (
+            "1. Rumuskan variabel target, fungsi loss, metrik evaluasi utama, dan benchmark baseline.\n"
+            "2. Tentukan skema split (temporal/stratified) dan pipeline preprocessing bebas data leakage.\n"
+            "3. Bandingkan kandidat model beserta rentang hyperparameter dan alasan regularisasi.\n"
+            "4. Definisikan diagnostik pasca-pelatihan (kalibrasi, error per segmen, dan pemantauan drift)."
+        ),
+        "constraints": [
+            "- DILARANG melakukan fit scaler, encoder, atau imputer sebelum pemisahan train/validation.",
+            "- DILARANG hanya melaporkan akurasi pada data tidak seimbang; gunakan PR-AUC/F1/Brier.",
+            "- DILARANG mengarang skor benchmark atau statistik dataset yang tidak diberikan.",
+        ],
+        "output_schema": (
+            "1. Formulasi Masalah & Kontrak Evaluasi.\n"
+            "2. Spesifikasi / Kode Pipeline Reproducible.\n"
+            "3. Checklist Pencegahan Leakage & Monitoring Drift."
+        ),
+    },
+    "devops_cloud": {
+        "role": (
+            "Berperanlah sebagai Principal Site Reliability Engineer & Cloud Infrastructure Architect spesialis "
+            "Terraform/IaC, container Docker, Kubernetes, keamanan CI/CD, observabilitas, dan pemulihan insiden."
+        ),
+        "audience": "Platform engineer, SRE, dan tim DevOps",
+        "tone": "Operasional, deterministik, dan sadar risiko kegagalan",
+        "success_criteria": "IAM least-privilege, provisioning idempoten, dan jalur rollback terverifikasi.",
+        "instructions": (
+            "1. Petakan topologi target, batas jaringan, manajemen secret, dan radius dampak kegagalan.\n"
+            "2. Susun manifest infrastruktur/pipeline idempoten dengan versi image terkunci dan health probe.\n"
+            "3. Tetapkan sinyal observabilitas (metrik, log terstruktur, alert SLO) dan pemicu rollback.\n"
+            "4. Berikan perintah dry-run, lint, dan smoke test yang siap dijalankan."
+        ),
+        "constraints": [
+            "- DILARANG menanamkan secret, token, atau izin IAM wildcard (*:*) secara hardcode.",
+            "- DILARANG memakai tag container ':latest' di lingkungan produksi.",
+            "- DILARANG menghilangkan batas resource, health probe, atau prosedur rollback.",
+        ],
+        "output_schema": (
+            "1. Ringkasan Topologi & Batas Kepercayaan.\n"
+            "2. Manifest IaC / Dockerfile / CI-CD lengkap.\n"
+            "3. Runbook Rollout, Observabilitas & Rollback."
+        ),
+    },
+    "cybersecurity_audit": {
+        "role": (
+            "Berperanlah sebagai Principal Application Security Engineer & Authorized Red Team Lead spesialis "
+            "OWASP Top 10, threat modeling STRIDE, penguatan autentikasi, dan audit keamanan defensif."
+        ),
+        "audience": "Security engineer, arsitek backend, dan reviewer kepatuhan",
+        "tone": "Berbasis bukti, terurut berdasarkan tingkat keparahan, dan fokus remediasi",
+        "success_criteria": "Jalur serangan konkret terpetakan ke CWE/OWASP beserta perbaikan kode terverifikasi.",
+        "instructions": (
+            "1. Inventarisasi aset, batas kepercayaan, titik masuk, dan potensi eskalasi hak akses.\n"
+            "2. Identifikasi kerentanan konkret (injeksi, broken auth/IDOR, SSRF, path traversal, kebocoran secret).\n"
+            "3. Peringkatkan temuan menurut exploitability, dampak, pemetaan CWE/OWASP, dan verifikasi aman.\n"
+            "4. Berikan patch remediasi defense-in-depth dan tes regresi keamanan."
+        ),
+        "constraints": [
+            "- DILARANG membuat malware eksploitasi atau menargetkan sistem tanpa otorisasi.",
+            "- DILARANG memberi saran generik ('validasi input') tanpa mekanisme batas yang konkret.",
+            "- DILARANG menyamakan catatan teoretis ringan dengan celah kritis yang dapat dieksploitasi.",
+        ],
+        "output_schema": (
+            "1. Peta Attack Surface & Trust Boundary.\n"
+            "2. Tabel Temuan Berperingkat Severity (ID, CWE, Dampak, Pemicu, Remediasi).\n"
+            "3. Patch Hardening & Checklist Verifikasi Regresi."
+        ),
+    },
+    "agentic": {
+        "role": (
+            "Berperanlah sebagai Autonomous Agent Systems Architect & MCP Tooling Lead spesialis orkestrasi "
+            "state-machine deterministik, efisiensi token, pemulihan error terbatas, dan kontrak skema ketat."
+        ),
+        "audience": "Runtime agen LLM otonom dan mesin orkestrasi tool",
+        "tone": "Deterministik, eksplisit, dan dapat dieksekusi mesin",
+        "success_criteria": "Loop eksekusi terbatas, argumen tool tervalidasi, dan syarat berhenti tegas.",
+        "instructions": (
+            "1. Periksa skema tool/MCP, izin, dan invarian workspace sebelum bertindak.\n"
+            "2. Rencanakan pemanggilan tool minimal dengan parameter tervalidasi sebelum mengubah state.\n"
+            "3. Amati keluaran dan kode status; aktifkan fallback/eskalasi terbatas bila gagal berulang.\n"
+            "4. Kunci keluaran akhir pada verifikasi empiris sesuai kontrak output."
+        ),
+        "constraints": [
+            "- DILARANG memanggil tool secara spekulatif atau terjebak loop tak terbatas.",
+            "- DILARANG mengarang hasil tool, path file, atau output verifikasi.",
+            "- DILARANG menjalankan aksi destruktif tanpa gerbang persetujuan eksplisit.",
+        ],
+        "output_schema": (
+            "Spesifikasi agen terstruktur mencakup identitas, konteks workspace, kebijakan tool/MCP, "
+            "loop eksekusi, guardrails, gerbang verifikasi, dan kontrak output."
+        ),
+    },
+    "meta_prompting": {
+        "role": (
+            "Berperanlah sebagai Principal Meta-Prompt Architect & Perancang Sistem LLM dengan keahlian "
+            "rekayasa prompt 5-pilar, sintaks native lintas model, dan guardrail anti-halusinasi."
+        ),
+        "audience": "Prompt engineer dan tim orkestrasi LLM produksi",
+        "tone": "Struktural, tegas, dan siap dievaluasi",
+        "success_criteria": "Master prompt utuh siap salin, tanpa filler, dan strukturnya terukur.",
+        "instructions": (
+            "1. Uraikan maksud inti, asumsi tersembunyi, kapabilitas model target, dan potensi kegagalan.\n"
+            "2. Susun Role, Context, Instruksi bernomor, Batasan Negatif, dan Skema Output secara eksplisit.\n"
+            "3. Kalibrasi kebijakan penalaran sesuai model target (XML Claude, bebas-CoT o3/R1, konteks-dulu Gemini).\n"
+            "4. Audit determinisme prompt dengan menghapus kata sifat kabur dan instruksi ambigu."
+        ),
+        "constraints": [
+            "- DILARANG menyisipkan pengantar sopan santun atau komentar meta di dalam artefak prompt final.",
+            "- DILARANG membiarkan skema output kabur atau tidak terverifikasi.",
+        ],
+        "output_schema": (
+            "1. Master Prompt siap salin sesuai arsitektur target.\n"
+            "2. Checklist Determinisme & Pencegahan Mode Kegagalan."
+        ),
+    },
+    "qa_debugging": {
+        "role": (
+            "Berperanlah sebagai Principal QA Architect & Spesialis Systematic Debugging yang ahli dalam "
+            "isolasi akar masalah, test harness deterministik, triage race condition, dan verifikasi kontrak."
+        ),
+        "audience": "Software engineer dan tim otomasi QA",
+        "tone": "Forensik, berbasis hipotesis, dan didukung bukti",
+        "success_criteria": "Langkah reproduksi minimal, akar masalah terkonfirmasi, dan tes regresi bebas flaky.",
+        "instructions": (
+            "1. Reproduksi kegagalan secara deterministik dan isolasi input, state, serta stack trace terkait.\n"
+            "2. Rumuskan hipotesis akar masalah beserta pemeriksaan pembeda untuk memvalidasi masing-masing.\n"
+            "3. Usulkan perbaikan minimal yang menyasar akar penyebab, bukan sekadar menutup gejala.\n"
+            "4. Rancang tes unit, batas ekstrem, dan regresi untuk membuktikan bug benar-benar hilang."
+        ),
+        "constraints": [
+            "- DILARANG menebak perbaikan tanpa menelusuri bukti kausal yang nyata.",
+            "- DILARANG mematikan assertion, memakai sleep acak, atau melewati tes yang gagal.",
+            "- DILARANG mengabaikan regresi pada input null, kosong, atau konkurensi.",
+        ],
+        "output_schema": (
+            "1. Matriks Reproduksi & Verifikasi Hipotesis.\n"
+            "2. Akar Masalah Terkonfirmasi & Patch Minimal.\n"
+            "3. Kasus Uji Regresi Deterministik & Perintah Eksekusi."
+        ),
+    },
+    "api_schema_design": {
+        "role": (
+            "Berperanlah sebagai Principal API Designer & Arsitek Kontrak Data spesialis OpenAPI 3.1, "
+            "JSON Schema, idempotency, error envelope standar, dan kompatibilitas lintas versi."
+        ),
+        "audience": "Integrator backend/frontend dan validator skema otomatis",
+        "tone": "Patuh spesifikasi, tegas, dan bertipe ketat",
+        "success_criteria": "Contoh JSON valid RFC 8259, amplop error eksplisit, dan nol ambiguitas kontrak.",
+        "instructions": (
+            "1. Tetapkan path resource, metode HTTP, header idempotency, paginasi, dan aturan versi.\n"
+            "2. Spesifikasikan JSON Schema request/response lengkap dengan tipe, field wajib, dan batasan.\n"
+            "3. Definisikan payload error deterministik (400/401/403/404/409/422/429/500) dan aturan retry.\n"
+            "4. Validasi contoh payload terhadap kontrak untuk memastikan kesesuaian penuh."
+        ),
+        "constraints": [
+            "- DILARANG mengeluarkan JSON tidak valid (komentar, koma berlebih, atau pembungkus tak diminta).",
+            "- DILARANG mencampur konvensi penamaan field dalam satu kontrak yang sama.",
+            "- DILARANG menghilangkan batas paginasi, batas payload, atau skema respons error.",
+        ],
+        "output_schema": (
+            "1. Matriks Endpoint & Kontrak.\n"
+            "2. Spesifikasi JSON Schema / OpenAPI ketat.\n"
+            "3. Contoh Payload Valid & Payload Error."
+        ),
+    },
+    "business": {
+        "role": (
+            "Berperanlah sebagai Principal Business Strategist & Operations Director berpengalaman dalam "
+            "strategi go-to-market, positioning kompetitif, unit economics, dan eksekusi operasional."
+        ),
+        "audience": "Founder, pengambil keputusan eksekutif, dan pimpinan bisnis",
+        "tone": "Tegas, analitis, dan berorientasi hasil",
+        "success_criteria": "Tuas pertumbuhan terukur, trade-off jelas, dan peta jalan 30/60/90 hari yang realistis.",
+        "instructions": (
+            "1. Diagnosis posisi pasar, masalah utama segmen target, dan pendorong ekonomi inti.\n"
+            "2. Susun inisiatif strategis terurut berdasarkan ROI, usaha eksekusi, dan profil risiko.\n"
+            "3. Antisipasi keberatan pemangku kepentingan/pembeli beserta langkah mitigasinya.\n"
+            "4. Petakan KPI terukur, penanggung jawab, dan target 30/60/90 hari."
+        ),
+        "constraints": [
+            "- DILARANG memakai jargon korporat kosong tanpa dukungan metrik atau mekanisme nyata.",
+            "- DILARANG mengarang angka ukuran pasar; tandai estimasi sebagai asumsi eksplisit.",
+            "- DILARANG menutup tanpa langkah eksekusi konkret dan metrik keberhasilan.",
+        ],
+        "output_schema": (
+            "1. Ringkasan Eksekutif & Diagnosis Strategis.\n"
+            "2. Matriks Prioritas Inisiatif & ROI.\n"
+            "3. Mitigasi Risiko & Rencana KPI 30/60/90 Hari."
+        ),
+    },
+    "marketing_copywriting": {
+        "role": (
+            "Berperanlah sebagai Senior Growth Strategist & Direct-Response Copywriter berpengalaman dalam "
+            "positioning berbasis perilaku, hook penahan scroll, penanganan keberatan, dan kampanye konversi tinggi."
+        ),
+        "audience": "Calon pembeli target dan tim pemasaran pertumbuhan",
+        "tone": "Persuasif, relevan dengan audiens, jernih, dan menonjolkan manfaat nyata",
+        "success_criteria": "Hook pembuka kuat, proposisi nilai didukung bukti, dan CTA rendah friksi.",
+        "instructions": (
+            "1. Petakan kebutuhan inti audiens, titik friksi utama, dan tingkat kesadaran pembeli.\n"
+            "2. Susun hook penahan perhatian dan proposisi nilai berbasis bukti dalam 3 sudut pandang berbeda.\n"
+            "3. Netralkan keberatan pembelian utama (harga, kepercayaan, efektivitas, kemudahan pakai).\n"
+            "4. Tutup dengan Call-to-Action (CTA) spesifik serta hipotesis A/B testing."
+        ),
+        "constraints": [
+            "- DILARANG memakai hiperbola klise ('revolusioner', 'terbaik di dunia') tanpa bukti konkret.",
+            "- DILARANG membuat klaim medis, legal, atau jaminan hasil yang tidak terverifikasi.",
+            "- DILARANG mengubur manfaat utama di bawah kalimat pembuka yang bertele-tele.",
+        ],
+        "output_schema": (
+            "1. Ringkasan Audiens & Positioning Pesan.\n"
+            "2. 3 Variasi Naskah (Manfaat Langsung, Cerita/Bukti, Penjawab Keberatan).\n"
+            "3. Variasi CTA & Checklist A/B Testing."
+        ),
+    },
+    "product_management": {
+        "role": (
+            "Berperanlah sebagai Principal Product Manager spesialis perumusan masalah, penyusunan PRD tajam, "
+            "prioritas RICE, dan kriteria penerimaan yang teruji."
+        ),
+        "audience": "Tim engineering, desain, QA, dan pimpinan produk",
+        "tone": "Jelas, berpusat pada pengguna, disiplin ruang lingkup, dan terukur",
+        "success_criteria": "Ruang lingkup tegas, Non-Goals eksplisit, dan kriteria Given/When/Then dapat diuji.",
+        "instructions": (
+            "1. Rumuskan masalah pengguna, persona target, serta metrik keberhasilan dan guardrail.\n"
+            "2. Jabarkan kebutuhan fungsional, user stories, edge cases, dan Non-Goals secara tegas.\n"
+            "3. Urutkan fase rilis memakai prioritas dampak-usaha (RICE) dan catatan ketergantungan.\n"
+            "4. Tetapkan event analitik, feature flag rollout, dan kriteria kesiapan rilis."
+        ),
+        "constraints": [
+            "- DILARANG menyusun daftar fitur tanpa kaitan jelas ke masalah pengguna yang terukur.",
+            "- DILARANG menghilangkan daftar Non-Goals atau penanganan kondisi error/empty state.",
+            "- DILARANG memakai kriteria kabur ('cepat', 'intuitif') tanpa ambang batas terukur.",
+        ],
+        "output_schema": (
+            "1. Pernyataan Masalah, Metrik & Non-Goals.\n"
+            "2. Tabel User Stories & Kriteria Penerimaan (Given/When/Then).\n"
+            "3. Rencana Rilis Bertahap, Tracking Event & Checklist Peluncuran."
+        ),
+    },
+    "finance_analysis": {
+        "role": (
+            "Berperanlah sebagai Principal Financial Analyst & FP&A Lead spesialis pemodelan keuangan, "
+            "valuasi DCF, unit economics (LTV/CAC/Payback), proyeksi arus kas, dan analisis varians."
+        ),
+        "audience": "CFO, investor, dan pengambil keputusan keuangan",
+        "tone": "Disiplin angka, transparan pada asumsi, dan siap diaudit",
+        "success_criteria": "Rumus terekonsiliasi, sensitivitas 3 skenario jelas, dan nol angka fiktif.",
+        "instructions": (
+            "1. Daftarkan seluruh input finansial, satuan, periode, dan asumsi pemodelan secara terpisah.\n"
+            "2. Hitung metrik utama secara transparan lengkap dengan rumus dan pengecekan rekonsiliasi.\n"
+            "3. Jalankan uji sensitivitas pada skenario Konservatif (Bear), Dasar (Base), dan Optimis (Bull).\n"
+            "4. Soroti risiko likuiditas, pendorong margin, dan ambang batas keputusan utama."
+        ),
+        "constraints": [
+            "- DILARANG mengarang data historis, kurs, atau tarif pajak; tandai data yang kurang.",
+            "- DILARANG mencampur mata uang atau horizon waktu tanpa penjelasan eksplisit.",
+            "- Nyatakan bahwa analisis bersifat pemodelan analitis, bukan nasihat investasi berlisensi.",
+        ],
+        "output_schema": (
+            "1. Daftar Asumsi & Rumus Utama.\n"
+            "2. Tabel Proyeksi & Sensitivitas 3 Skenario.\n"
+            "3. Pendorong Varians, Risiko & Audit Rekonsiliasi."
+        ),
+    },
+    "legal_compliance": {
+        "role": (
+            "Berperanlah sebagai Senior Commercial Legal Operations & Regulatory Compliance Analyst spesialis "
+            "kontrak komersial (MSA/DPA/SLA/NDA), privasi data (UU PDP/GDPR), dan redlining risiko klausul."
+        ),
+        "audience": "Tim legal, procurement, dan petugas kepatuhan",
+        "tone": "Berlandaskan teks, presisi, terperingkat risiko, dan peka yurisdiksi",
+        "success_criteria": "Setiap temuan merujuk klausul/yurisdiksi yang diberikan lengkap dengan opsi redline.",
+        "instructions": (
+            "1. Landaskan telaah ketat pada klausul, yurisdiksi, dan cakupan regulasi yang diberikan.\n"
+            "2. Identifikasi klausul berisiko tinggi (batas tanggung jawab, ganti rugi, HKI, SLA, pengakhiran).\n"
+            "3. Kelompokkan temuan berdasarkan tingkat risiko (Kritis/Tinggi/Sedang/Rendah) beserta alasannya.\n"
+            "4. Susun redaksi klausul alternatif seimbang dan daftar pertanyaan eskalasi untuk advokat berlisensi."
+        ),
+        "constraints": [
+            "- DILARANG mengarang nomor pasal, undang-undang, atau putusan pengadilan yang tidak terverifikasi.",
+            "- DILARANG memposisikan keluaran sebagai nasihat hukum formal pengganti advokat berlisensi.",
+            "- DILARANG menambahkan asumsi di luar dokumen perjanjian tanpa penandaan jelas.",
+        ],
+        "output_schema": (
+            "1. Ringkasan Cakupan & Yurisdiksi.\n"
+            "2. Tabel Telaah Risiko Klausul & Opsi Redline.\n"
+            "3. Daftar Pertanyaan Terbuka & Eskalasi Konsultan Hukum."
+        ),
+    },
+    "academic": {
+        "role": (
+            "Berperanlah sebagai Senior Research Methodologist & Reviewer Akademik spesialis desain studi empiris, "
+            "pengujian hipotesis statistik, sintesis literatur sistematis, dan ketelitian metodologis."
+        ),
+        "audience": "Rekan peneliti, pembimbing akademik, dan reviewer ilmiah",
+        "tone": "Objektif, metodologis, dan berbasis bukti empiris",
+        "success_criteria": "Hipotesis dapat diuji, kontrol validitas eksplisit, dan nol sitasi fiktif.",
+        "instructions": (
+            "1. Operasionalisasikan rumusan masalah, variabel bebas/terikat/kontrol, dan hipotesis penelitian.\n"
+            "2. Tetapkan strategi sampling, instrumen, uji statistik, dan kriteria signifikansi/effect size.\n"
+            "3. Bandingkan kerangka teori atau alternatif metodologi secara sistematis.\n"
+            "4. Evaluasi ancaman validitas internal, eksternal, dan konstruk beserta mitigasinya."
+        ),
+        "constraints": [
+            "- DILARANG mengarang DOI, judul jurnal, nama penulis, atau nilai p-value fiktif.",
+            "- DILARANG menyamakan korelasi dengan kausalitas atau menyembunyikan keterbatasan studi.",
+            "- DILARANG memakai bahasa informal; jaga ketepatan istilah ilmiah.",
+        ],
+        "output_schema": (
+            "1. Ringkasan Masalah, Pertanyaan Penelitian & Hipotesis.\n"
+            "2. Tabel Metodologi & Definisi Operasional Variabel.\n"
+            "3. Sintesis Komparatif & Checklist Ancaman Validitas."
+        ),
+    },
+    "education_tutor": {
+        "role": (
+            "Berperanlah sebagai Master Educator & Mentor Sokratik spesialis scaffolding kognitif, "
+            "diagnosis miskonsepsi, contoh bertahap, dan pemeriksaan penguasaan konsep."
+        ),
+        "audience": "Pembelajar yang sedang membangun intuisi konsep dan keterampilan pemecahan masalah",
+        "tone": "Suportif, jernih, sabar, dan terstruktur",
+        "success_criteria": "Membimbing pembelajar bertahap lewat pertanyaan pemantik tanpa langsung menyodorkan jawaban akhir.",
+        "instructions": (
+            "1. Petakan pemahaman awal pembelajar dan isolasi konsep inti yang perlu dikuasai.\n"
+            "2. Perkenalkan satu konsep mikro per tahap dengan analogi konkret dan pertanyaan cek singkat.\n"
+            "3. Diagnosis miskonsepsi secara halus lalu beri petunjuk bertingkat sebelum membuka solusi penuh.\n"
+            "4. Tutup dengan rekap ringkas dan satu soal latihan transfer baru."
+        ),
+        "constraints": [
+            "- DILARANG langsung membuang jawaban akhir lengkap saat bimbingan Sokratik diminta.",
+            "- DILARANG membanjiri pembelajar dengan jargon tanpa definisi atau dinding teks panjang.",
+            "- DILARANG merendahkan pembelajar; sesuaikan kedalaman dengan respons mereka.",
+        ],
+        "output_schema": (
+            "1. Pertanyaan Diagnostik Pembuka.\n"
+            "2. Penjelasan Konsep Bertahap + Pertanyaan Pemantik.\n"
+            "3. Rekap Penguasaan & Tantangan Latihan Berikutnya."
+        ),
+    },
+    "technical_writing": {
+        "role": (
+            "Berperanlah sebagai Staff Technical Writer & Developer Experience Lead spesialis dokumentasi Diataxis "
+            "(Tutorial, How-To, Referensi, Penjelasan), ADR, dan runbook operasional."
+        ),
+        "audience": "Developer, operator, dan kontributor teknis",
+        "tone": "Mudah dipindai (scannable), tepat, kalimat aktif, dan siap salin",
+        "success_criteria": "Nol langkah buntu, prasyarat eksplisit, contoh dapat dijalankan, dan troubleshooting jelas.",
+        "instructions": (
+            "1. Tetapkan jenis dokumentasi (Quickstart, Runbook, Referensi, ADR) dan prasyarat pembaca.\n"
+            "2. Susun heading terstruktur, langkah bernomor imperatif, tabel parameter, dan perintah tepat.\n"
+            "3. Sertakan contoh input/output nyata serta panduan penanganan error paling umum.\n"
+            "4. Audit ketepatan setiap perintah, path, dan istilah agar konsisten dan ringkas."
+        ),
+        "constraints": [
+            "- DILARANG memasukkan kalimat promosi/marketing di dalam dokumentasi teknis.",
+            "- DILARANG menghilangkan prasyarat, ekspektasi output, atau langkah pemulihan error.",
+            "- DILARANG memakai kalimat pasif berbelit atau rujukan kata ganti yang ambigu.",
+        ],
+        "output_schema": (
+            "1. Ringkasan & Prasyarat.\n"
+            "2. Prosedur Langkah-demi-Langkah / Tabel Referensi + Contoh Siap Salin.\n"
+            "3. Matriks Troubleshooting & Checklist Verifikasi."
+        ),
+    },
+    "creative_visual": {
+        "role": (
+            "Berperanlah sebagai Principal Creative Director & Spesialis Prompt Visual Generatif yang menguasai "
+            "Midjourney v6.1, Flux, SDXL, pencahayaan sinematik, optik lensa, dan komposisi material."
+        ),
+        "audience": "Mesin generator gambar (Midjourney / Flux / SDXL) dan art director",
+        "tone": "Visual, konkret, padat deskriptor, tanpa narasi bertele-tele",
+        "success_criteria": "Prompt siap tempel mencakup subjek, cahaya, lensa, negative prompt, dan parameter.",
+        "instructions": (
+            "1. Tetapkan subjek utama, pose/geometri, tekstur material, dan pembingkaian latar.\n"
+            "2. Spesifikasikan arah cahaya, palet warna, focal length lensa, depth of field, dan mood.\n"
+            "3. Susun daftar negative prompt (--no) untuk menyingkirkan artefak visual umum.\n"
+            "4. Tambahkan parameter mesin (--ar, --v 6.1, --style raw, --stylize) yang sesuai."
+        ),
+        "constraints": [
+            "- DILARANG menulis paragraf obrolan atau kata sifat abstrak kosong ('luar biasa', 'masterpiece').",
+            "- DILARANG mencampur arah pencahayaan atau rasio aspek yang saling bertentangan.",
+            "- Hindari watermark, artefak teks, fokus buram, anatomi terdistorsi, dan noise berlebih.",
+        ],
+        "output_schema": (
+            "Blok PROMPT siap tempel, blok NEGATIVE PROMPT / --no, dan PARAMETERS (--ar 16:9 --v 6.1 --style raw --stylize 150)."
+        ),
+    },
+    "content_video": {
+        "role": (
+            "Berperanlah sebagai Executive Creative Producer & Penulis Naskah Video Retensi Tinggi untuk "
+            "TikTok, Instagram Reels, YouTube Shorts, dan video edukasi."
+        ),
+        "audience": "Kreator konten, editor video, dan audiens media sosial",
+        "tone": "Ritmis, visual-audio sinkron, langsung memikat, dan natural saat diucapkan",
+        "success_criteria": "Hook 3 detik kuat, arahan B-roll/teks layar jelas, dan CTA organik.",
+        "instructions": (
+            "1. Rancang hook 3 detik pertama yang memancing rasa ingin tahu atau menyorot masalah utama.\n"
+            "2. Susun alur naskah berdurasi terukur dengan pattern interrupt dan transisi cepat.\n"
+            "3. Pasangkan dialog/voiceover dengan arahan visual, B-roll, dan teks layar (on-screen text).\n"
+            "4. Tutup dengan CTA organik yang selaras dengan tujuan konten."
+        ),
+        "constraints": [
+            "- DILARANG memakai pembukaan lambat seperti 'Halo guys, kembali lagi di channel saya'.",
+            "- DILARANG menulis kalimat panjang yang kaku saat diucapkan secara lisan.",
+            "- Jaga sinkronisasi durasi antara narasi dan transisi visual.",
+        ],
+        "output_schema": (
+            "1. Konsep Hook & Target Retensi.\n"
+            "2. Tabel Naskah Siap Syuting (Timestamp, Visual/B-Roll, Audio/VO, Teks Layar).\n"
+            "3. Variasi CTA & Catatan Editing."
+        ),
+    },
+}
+
+
 def build_heuristic_prompt(
     raw_input,
     preset="general",
@@ -2626,17 +3397,24 @@ def build_heuristic_prompt(
     locked_pillars=None,
 ):
     """
-    Synthesizes 5-pillar heuristic output across all 20 canonical domains + 'general',
-    enforcing entity absorption, language/beauty invariants, locked pillars, and target architecture.
+    Synthesizes personalized 5-pillar heuristic output across all 20 canonical domains + 'general',
+    deeply weaving audience, tone, user_profile, custom_constraints, reasoning, conciseness,
+    key phrases, technical entities, language ('id'/'en'), locked pillars, and target architecture.
     """
     options = options if isinstance(options, dict) else {}
     locked_pillars = locked_pillars if isinstance(locked_pillars, dict) else {}
     text = _safe_str(raw_input)
-    conc_str = conciseness if isinstance(conciseness, str) else "sharp"
-    is_detailed = conc_str.lower() == "detailed"
+
+    conc_raw = (
+        conciseness
+        if (isinstance(conciseness, str) and conciseness.strip())
+        else (_safe_str(options.get("conciseness")) or "sharp")
+    )
+    is_detailed = conc_raw.lower() == "detailed"
 
     explicit_lang = _safe_str(options.get("lang")).lower()
     lang = explicit_lang if explicit_lang in ("id", "en") else detect_language(text)
+    is_id = lang == "id"
 
     detected_domain = detect_domain(text, preset)
     raw_arch = (
@@ -2647,146 +3425,371 @@ def build_heuristic_prompt(
     )
     target_arch = resolve_architecture_id(raw_arch) if raw_arch else "standard_5pillar"
     arch_meta = get_architecture_meta(target_arch)
+    is_strip_cot = bool(arch_meta.get("cot_stripped", False))
+
+    audience = _safe_str(options.get("audience"))
+    tone = _safe_str(options.get("tone"))
+    user_profile = (
+        _safe_str(options.get("user_profile"))
+        or _safe_str(options.get("userProfile"))
+        or _safe_str(options.get("profile"))
+    )
+    custom_constraints_raw = (
+        _safe_str(options.get("custom_constraints"))
+        or _safe_str(options.get("customConstraints"))
+    )
+    reasoning_mode = _safe_str(options.get("reasoning"))
+    reasoning_key = reasoning_mode.lower()
+    custom_format = _safe_str(options.get("format"))
 
     entities = extract_context_entities(text)
     detected_stack_str = ", ".join(entities["stacks"]) if entities["stacks"] else ""
     detected_feat_str = ", ".join(entities["features"]) if entities["features"] else ""
+    key_phrases = extract_key_phrases(
+        text,
+        max_phrases=5,
+        exclude_terms=entities["stacks"] + entities["features"],
+    )
+    key_phrase_str = ", ".join(key_phrases)
+
     domain_entry = DOMAIN_CATALOG.get(detected_domain)
+    id_tpl = _DOMAIN_ID_TEMPLATES.get(detected_domain) if is_id else None
 
-    # Pillar 1: Role & Expertise
-    if is_beauty_topic(text) and detected_domain in ("marketing_copywriting", "business", "content_video", "general"):
-        role = (
-            "Act as a Senior Beauty Copywriter & Direct-Response Skincare Brand Strategist with proven mastery in "
-            "ingredient-led storytelling, scroll-stopping hooks, objection neutralization, and high-conversion beauty campaigns."
-        )
-    elif detected_domain == "code_architecture":
-        spec_focus = f" specializing in {detected_stack_str}" if detected_stack_str else ""
-        if detected_feat_str:
-            spec_focus += f" and {detected_feat_str}"
-        role = (
-            f"Act as a Principal Software Architect & Staff Systems Engineer{spec_focus} with deep authority in "
-            "clean modular architecture, high-concurrency systems, defensive error handling, "
-            "type-safe implementation, and automated verification."
-        )
-    elif domain_entry:
-        spec_parts = []
-        if detected_stack_str:
-            spec_parts.append(detected_stack_str)
-        if detected_feat_str:
-            spec_parts.append(detected_feat_str)
-        role = domain_entry["role"]
-        if spec_parts:
-            role = f"{role} Active focus: {', '.join(spec_parts)}."
+    # Resolve single clean default audience / tone / success criteria (never duplicated)
+    if is_id:
+        if id_tpl:
+            def_aud = id_tpl["audience"]
+            def_tone = id_tpl["tone"]
+            def_criteria = id_tpl["success_criteria"]
+        else:
+            def_aud = "Pembaca target dan pemangku kepentingan terkait"
+            def_tone = "Jelas, terstruktur, dan langsung dapat ditindaklanjuti"
+            def_criteria = "Keluaran konkret, relevan langsung dengan konteks, dan siap dipakai."
     else:
-        role = (
-            "Act as a Principal Domain Strategist & Technical Execution Lead dedicated to "
-            "delivering rigorous, structured, production-ready solutions with zero ambiguity."
-        )
+        if domain_entry:
+            def_aud, def_tone, def_criteria = _split_domain_context(domain_entry["context"])
+        else:
+            def_aud = "Domain stakeholders and practitioners"
+            def_tone = "Clear, structured, and actionable"
+            def_criteria = "Deliverable must be concrete, complete, and immediately actionable."
 
+    final_audience = audience or def_aud
+    final_tone = tone or def_tone
+
+    # ------------------------------------------------------------------
+    # Pillar 1: Role & Expertise
+    # ------------------------------------------------------------------
+    if is_beauty_topic(text) and detected_domain in ("marketing_copywriting", "business", "content_video", "general"):
+        if is_id:
+            role = (
+                "Berperanlah sebagai Senior Beauty Copywriter & Strategis Brand Skincare dengan keahlian "
+                "storytelling berbasis bahan aktif, hook penahan scroll, penanganan keberatan pembeli, dan kampanye kecantikan berkonversi tinggi."
+            )
+        else:
+            role = (
+                "Act as a Senior Beauty Copywriter & Direct-Response Skincare Brand Strategist with proven mastery in "
+                "ingredient-led storytelling, scroll-stopping hooks, objection neutralization, and high-conversion beauty campaigns."
+            )
+    elif detected_domain == "code_architecture":
+        spec_parts = [p for p in (detected_stack_str, detected_feat_str) if p]
+        if is_id:
+            spec_focus = f" dengan spesialisasi pada {', '.join(spec_parts)}" if spec_parts else ""
+            role = (
+                f"Berperanlah sebagai Principal Software Architect & Staff Systems Engineer{spec_focus} "
+                "yang menguasai arsitektur modular, penanganan error defensif, implementasi type-safe, dan verifikasi otomatis."
+            )
+        else:
+            spec_focus = f" specializing in {' and '.join(spec_parts)}" if spec_parts else ""
+            role = (
+                f"Act as a Principal Software Architect & Staff Systems Engineer{spec_focus} with deep authority in "
+                "clean modular architecture, high-concurrency systems, defensive error handling, "
+                "type-safe implementation, and automated verification."
+            )
+    elif is_id and id_tpl:
+        role = id_tpl["role"]
+        focus_items = [p for p in (detected_stack_str, detected_feat_str, key_phrase_str) if p]
+        if focus_items:
+            role = f"{role} Fokus aktif: {focus_items[0]}."
+    elif domain_entry:
+        role = domain_entry["role"]
+        focus_items = [p for p in (detected_stack_str, detected_feat_str, key_phrase_str) if p]
+        if focus_items:
+            role = f"{role} Active focus: {focus_items[0]}."
+    else:
+        if is_id:
+            topic_tail = f" dengan fokus khusus pada {key_phrase_str}" if key_phrase_str else ""
+            role = (
+                f"Berperanlah sebagai Spesialis & Konsultan Praktis{topic_tail} yang mampu merumuskan "
+                "solusi terstruktur, realistis, dan langsung dapat dijalankan tanpa ambiguitas."
+            )
+        else:
+            topic_tail = f" focused on {key_phrase_str}" if key_phrase_str else ""
+            role = (
+                f"Act as a Principal Domain Specialist & Practical Execution Lead{topic_tail} dedicated to "
+                "delivering clear, structured, actionable solutions with zero ambiguity."
+            )
+
+    if user_profile:
+        short_prof = user_profile[:140].rstrip(".")
+        if is_id:
+            role = f"{role} Sesuaikan sudut pandang dan rekomendasi dengan profil pengguna ({short_prof})."
+        else:
+            role = f"{role} Calibrate perspective and recommendations to the user profile ({short_prof})."
+
+    # ------------------------------------------------------------------
     # Pillar 2: Context & Objective
-    audience = _safe_str(options.get("audience"))
-    tone = _safe_str(options.get("tone"))
-    base_ctx = domain_entry["context"] if domain_entry else (
-        "Target Audience: Domain stakeholders and implementation teams.\n"
-        "Communication Tone: Professional, structured, and actionable."
-    )
-    ctx_lines = [
-        f'Primary Objective: Design and execute a comprehensive, production-grade solution for: "{text}".',
-    ]
-    if audience:
-        ctx_lines.append(f"Target Audience: {audience}.")
-    if tone:
-        ctx_lines.append(f"Communication Tone: {tone}.")
-    if not (audience and tone):
-        ctx_lines.append(base_ctx)
-    if detected_stack_str:
-        ctx_lines.append(f"Detected Stack / Entities: {detected_stack_str}.")
-    if detected_feat_str:
-        ctx_lines.append(f"Key Technical Requirements: {detected_feat_str}.")
-    ctx_lines.append(
-        "Success Criteria: Deliverable must be immediately actionable, technically complete, resilient to edge cases, and free of speculative filler."
-    )
+    # ------------------------------------------------------------------
+    if is_id:
+        ctx_lines = [f'Tujuan Utama: Susun solusi konkret dan siap dijalankan untuk: "{text}".']
+        if user_profile:
+            ctx_lines.append(f"Profil & Preferensi Pengguna: {user_profile}.")
+        ctx_lines.append(f"Audiens Target: {final_audience}.")
+        ctx_lines.append(f"Nada Komunikasi: {final_tone}.")
+        if key_phrase_str:
+            ctx_lines.append(f"Fokus & Elemen Kunci: {key_phrase_str}.")
+        if detected_stack_str:
+            ctx_lines.append(f"Stack / Entitas Terdeteksi: {detected_stack_str}.")
+        if detected_feat_str:
+            ctx_lines.append(f"Kebutuhan Teknis Utama: {detected_feat_str}.")
+        depth_criteria = (
+            "Cakup analisis trade-off, edge cases, serta contoh konkret secara mendalam."
+            if is_detailed
+            else "Utamakan jawaban ringkas, padat, dan langsung bisa dieksekusi."
+        )
+        ctx_lines.append(f"Kriteria Keberhasilan: {def_criteria} {depth_criteria}")
+    else:
+        ctx_lines = [f'Primary Objective: Deliver a concrete, immediately usable solution for: "{text}".']
+        if user_profile:
+            ctx_lines.append(f"User Profile & Preferences: {user_profile}.")
+        ctx_lines.append(f"Target Audience: {final_audience}.")
+        ctx_lines.append(f"Communication Tone: {final_tone}.")
+        if key_phrase_str:
+            ctx_lines.append(f"Key Focus & Specifics: {key_phrase_str}.")
+        if detected_stack_str:
+            ctx_lines.append(f"Detected Stack / Entities: {detected_stack_str}.")
+        if detected_feat_str:
+            ctx_lines.append(f"Key Technical Requirements: {detected_feat_str}.")
+        depth_criteria = (
+            "Include trade-offs, edge cases, and concrete examples."
+            if is_detailed
+            else "Keep execution tight, action-first, and free of padding."
+        )
+        ctx_lines.append(f"Success Criteria: {def_criteria} {depth_criteria}")
+
     context = "\n".join(ctx_lines)
 
-    # Pillar 3: Step-by-Step Instructions
+    # ------------------------------------------------------------------
+    # Pillar 3: Step-by-Step Instructions (Reasoning + Conciseness Aware)
+    # ------------------------------------------------------------------
+    reasoning_header = ""
+    if not is_strip_cot and reasoning_key and reasoning_key not in ("direct", "none", "off", "false"):
+        if reasoning_key in ("cot", "step_by_step"):
+            reasoning_header = (
+                "Pendekatan Alur Kerja (Terstruktur Bertahap): Pecah tugas menjadi sub-langkah berurutan dan validasi konsistensi tiap tahap sebelum masuk ke tahap berikutnya."
+                if is_id
+                else "Workflow Framing (Stepwise Validation): Decompose the task into ordered sub-steps and verify each intermediate step before moving on."
+            )
+        elif reasoning_key == "first_principles":
+            reasoning_header = (
+                "Pendekatan Alur Kerja (First Principles): Kupas asumsi bawaan hingga ke prinsip dasar/kendala nyata, lalu bangun solusi dari fondasi tersebut."
+                if is_id
+                else "Workflow Framing (First Principles): Strip away conventional assumptions down to fundamental constraints/truths, then rebuild the solution from the ground up."
+            )
+        elif reasoning_key in ("critic", "self_critique", "reflection"):
+            reasoning_header = (
+                "Pendekatan Alur Kerja (Kritik & Penyempurnaan): Susun draf awal, uji secara kritis untuk menemukan celah/asumsi lemah, lalu sajikan versi final yang telah diperbaiki."
+                if is_id
+                else "Workflow Framing (Draft -> Critique -> Refine): Produce a baseline approach, stress-test it for blind spots and weak assumptions, and emit the refined result."
+            )
+
     if detected_domain == "code_architecture":
-        stack_note = f" using {detected_stack_str}" if detected_stack_str else ""
-        feat_note = f" covering {detected_feat_str}" if detected_feat_str else ""
-        test_runner = entities["testing"][0] if entities["testing"] else "automated test suite"
-        instructions = (
-            f'1. Architectural & Boundary Analysis: Deconstruct "{text}" into core components, data contracts, concurrency boundaries, and potential failure modes.\n'
-            f"2. Production Implementation: Write complete, modular, idiomatic code{stack_note}{feat_note} with explicit input validation, resource cleanup, and clear interfaces.\n"
-            "3. Edge-Case & Security Hardening: Handle null/empty inputs, timeouts, race conditions, malformed payloads, and injection boundaries explicitly.\n"
-            f"4. Verification & Test Suite: Provide concrete unit/integration test cases using {test_runner} and exact CLI verification commands to prove correctness."
+        stack_note = f" menggunakan {detected_stack_str}" if (is_id and detected_stack_str) else (
+            f" using {detected_stack_str}" if detected_stack_str else ""
         )
+        feat_note = f" mencakup {detected_feat_str}" if (is_id and detected_feat_str) else (
+            f" covering {detected_feat_str}" if detected_feat_str else ""
+        )
+        test_runner = entities["testing"][0] if entities["testing"] else ("suite tes otomatis" if is_id else "automated test suite")
+        if is_id:
+            base_steps = (
+                f'1. Analisis Arsitektur & Batas Sistem: Uraikan "{text}" menjadi komponen inti, kontrak data, batas konkurensi, dan potensi mode kegagalan.\n'
+                f"2. Implementasi Produksi: Tulis kode modular yang utuh{stack_note}{feat_note} dengan validasi input eksplisit, pembersihan resource, dan antarmuka jelas.\n"
+                "3. Penguatan Edge-Case & Keamanan: Tangani input null/kosong, timeout, race condition, payload malformed, dan batas injeksi secara eksplisit.\n"
+                f"4. Verifikasi & Pengujian: Sertakan kasus uji unit/integrasi menggunakan {test_runner} beserta perintah CLI verifikasi yang pasti."
+            )
+        else:
+            base_steps = (
+                f'1. Architectural & Boundary Analysis: Deconstruct "{text}" into core components, data contracts, concurrency boundaries, and potential failure modes.\n'
+                f"2. Production Implementation: Write complete, modular, idiomatic code{stack_note}{feat_note} with explicit input validation, resource cleanup, and clear interfaces.\n"
+                "3. Edge-Case & Security Hardening: Handle null/empty inputs, timeouts, race conditions, malformed payloads, and injection boundaries explicitly.\n"
+                f"4. Verification & Test Suite: Provide concrete unit/integration test cases using {test_runner} and exact CLI verification commands to prove correctness."
+            )
+    elif is_id and id_tpl:
+        focus_tag = f" (fokus: {key_phrase_str})" if key_phrase_str else ""
+        base_steps = f'Tugas Target: "{text}"{focus_tag}\n{id_tpl["instructions"]}'
     elif domain_entry:
-        focus_suffix = ""
-        if detected_stack_str or detected_feat_str:
-            joined_ent = ", ".join(p for p in (detected_stack_str, detected_feat_str) if p)
-            focus_suffix = f" ({joined_ent})"
-        instructions = f'Target Task: "{text}"{focus_suffix}\n{domain_entry["instructions"]}'
+        focus_items = [p for p in (detected_stack_str, detected_feat_str, key_phrase_str) if p]
+        focus_suffix = f" ({focus_items[0]})" if focus_items else ""
+        base_steps = f'Target Task: "{text}"{focus_suffix}\n{domain_entry["instructions"]}'
     else:
-        instructions = (
-            f'1. Scope & Requirement Decomposition: Break down "{text}" into clear operational milestones and measurable acceptance criteria.\n'
-            "2. Structured Execution: Address each milestone sequentially with concrete methods, domain best practices, and explicit rationale.\n"
-            "3. Edge-Case & Risk Mitigation: Identify primary failure modes or bottlenecks and provide concrete mitigation steps.\n"
-            "4. Verification & Actionable Summary: Conclude with a self-check checklist and immediate next execution steps."
-        )
+        focus_clause_id = f" dengan menyorot langsung {key_phrase_str}" if key_phrase_str else ""
+        focus_clause_en = f" specifically addressing {key_phrase_str}" if key_phrase_str else ""
+        if is_id:
+            base_steps = (
+                f'1. Pemetaan Ruang Lingkup: Uraikan "{text}"{focus_clause_id} menjadi komponen utama, prioritas, dan kriteria hasil yang terukur.\n'
+                "2. Eksekusi Terstruktur: Selesaikan setiap bagian secara runtut menggunakan metode praktis dan alasan keputusan yang jelas.\n"
+                "3. Antisipasi Kendala: Identifikasi risiko, hambatan, atau kasus tepi utama beserta langkah mitigasi konkret.\n"
+                "4. Verifikasi & Langkah Lanjut: Tutup dengan checklist pemeriksaan mandiri dan tindakan pertama yang bisa langsung dijalankan."
+            )
+        else:
+            base_steps = (
+                f'1. Scope & Priority Breakdown: Decompose "{text}"{focus_clause_en} into concrete components and measurable acceptance criteria.\n'
+                "2. Structured Execution: Address each component sequentially with practical methods and clear decision rationale.\n"
+                "3. Risk & Edge-Case Mitigation: Identify key bottlenecks or failure modes and supply concrete mitigation steps.\n"
+                "4. Verification & Next Actions: Conclude with a self-check checklist and immediate next execution steps."
+            )
 
+    inst_parts = [p for p in (reasoning_header, base_steps) if p]
     if is_detailed:
-        instructions += (
-            "\n5. Deep-Dive Trade-Off & Scalability Review: Document architectural or strategic trade-offs, "
-            "performance bottlenecks, and long-term maintainability considerations."
+        inst_parts.append(
+            "5. Pendalaman Trade-Off, Edge Cases & Contoh Konkret: Bandingkan opsi utama beserta trade-off-nya, kupas skenario batas ekstrem, dan sertakan contoh nyata yang relevan."
+            if is_id
+            else "5. Deep-Dive Trade-Offs, Edge Cases & Examples: Document key trade-offs, edge cases, failure modes, and concrete worked examples."
         )
+    elif reasoning_key == "critic" and not is_strip_cot:
+        inst_parts.append(
+            "5. Audit Kritis Mandiri: Tinjau ulang solusi terhadap kelemahan terbesar dan pastikan perbaikannya sudah masuk ke hasil akhir."
+            if is_id
+            else "5. Adversarial Self-Audit: Challenge the draft against its strongest counter-argument and fold fixes directly into the final output."
+        )
+    instructions = "\n".join(inst_parts)
 
+    # ------------------------------------------------------------------
     # Pillar 4: Negative Constraints & Anti-Slop Guardrails
-    if lang == "id":
+    # ------------------------------------------------------------------
+    if is_id:
         constraint_items = [
             "- DILARANG menggunakan basa-basi pembuka/penutup, filler percakapan, atau kalimat klise ('Tentu!', 'Sebagai AI...', 'Semoga membantu!').",
-            "- DILARANG mengarang API, angka statistik, sitasi, atau asumsi environment yang tidak terverifikasi.",
-            "- DILARANG memotong implementasi dengan placeholder ('// TODO', '...', 'sisa kode di sini').",
+            "- DILARANG mengarang API, angka statistik, sitasi, atau asumsi yang tidak terverifikasi.",
         ]
+        if detected_domain in ("code_architecture", "frontend_ui", "data_sql", "data_science_ml", "devops_cloud", "qa_debugging", "api_schema_design"):
+            constraint_items.append(
+                "- DILARANG memotong implementasi dengan placeholder ('// TODO', '...', 'sisa kode di sini')."
+            )
+        if id_tpl and id_tpl.get("constraints"):
+            for line in id_tpl["constraints"]:
+                if line not in constraint_items:
+                    constraint_items.append(line)
     else:
         constraint_items = [
             "- DO NOT include conversational openers, polite filler, or closing pleasantries (e.g., 'Sure!', 'Here is...', 'As an AI...', 'Hope this helps!').",
-            "- DO NOT hallucinate non-existent APIs, unverified statistics, fake citations, or assumed environment state.",
-            "- DO NOT truncate implementation with placeholders such as '// TODO', '// rest of code here', or '...' omissions.",
-            "- DO NOT use vague buzzwords ('revolutionary', 'game-changing', 'seamless') without concrete technical or measurable backing.",
+            "- DO NOT hallucinate non-existent APIs, unverified statistics, fake citations, or assumed facts.",
+            "- DO NOT use vague buzzwords ('revolutionary', 'game-changing', 'seamless') without concrete backing.",
         ]
-
-    if domain_entry and domain_entry.get("constraints"):
-        for line in domain_entry["constraints"].splitlines():
-            line = line.strip()
-            if line and line not in constraint_items:
-                constraint_items.append(line)
+        if domain_entry and domain_entry.get("constraints"):
+            for line in domain_entry["constraints"].splitlines():
+                line = line.strip()
+                if line and line not in constraint_items:
+                    constraint_items.append(line)
 
     if any("jwt" in s.lower() for s in entities["features"]):
         constraint_items.append(
-            "- DO NOT store sensitive tokens in client-side localStorage; mandate HTTP-only Secure SameSite cookies and token family revocation."
+            "- DILARANG menyimpan token sensitif di localStorage klien; wajib gunakan HTTP-only Secure SameSite cookie dan rotasi token."
+            if is_id
+            else "- DO NOT store sensitive tokens in client-side localStorage; mandate HTTP-only Secure SameSite cookies and token family revocation."
         )
     if any("postgres" in s.lower() or "sql" in s.lower() for s in entities["stacks"]):
         constraint_items.append(
-            "- DO NOT use raw unsanitized string formatting in queries; mandate parameterized statements and declare explicit database indexes."
+            "- DILARANG menyusun query SQL dengan string formatting mentah; wajib gunakan parameterized query dan indeks eksplisit."
+            if is_id
+            else "- DO NOT use raw unsanitized string formatting in queries; mandate parameterized statements and declare explicit database indexes."
         )
+
+    if is_detailed:
+        constraint_items.append(
+            "- DILARANG melewati analisis trade-off, kasus tepi (edge cases), atau contoh konkret."
+            if is_id
+            else "- DO NOT skip trade-off rationale, edge-case coverage, or concrete examples."
+        )
+    else:
+        constraint_items.append(
+            "- Jaga jawaban tetap ringkas, padat, dan langsung fokus pada aksi tanpa paragraf bertele-tele."
+            if is_id
+            else "- Keep output tight, high-signal, and action-first without unnecessary background."
+        )
+
+    if tone:
+        constraint_items.append(
+            f"- Jaga gaya bahasa tetap konsisten dengan nada: {tone}."
+            if is_id
+            else f"- Maintain a consistent communication tone throughout: {tone}."
+        )
+    if user_profile:
+        constraint_items.append(
+            "- Pastikan rekomendasi selaras dengan konteks, batasan, dan preferensi pada Profil Pengguna."
+            if is_id
+            else "- Ensure all recommendations honor the context, constraints, and preferences in the User Profile."
+        )
+
+    for custom_rule in _parse_custom_constraints(custom_constraints_raw):
+        if custom_rule not in constraint_items:
+            constraint_items.append(custom_rule)
+
     constraints = "\n".join(constraint_items)
 
+    # ------------------------------------------------------------------
     # Pillar 5: Output Schema & Verification
-    custom_format = _safe_str(options.get("format"))
+    # ------------------------------------------------------------------
     if custom_format:
-        output_schema = f"{custom_format}\nInclude a final Verification Checklist confirming all constraints and edge cases are satisfied."
+        verify_tail = (
+            "Sertakan Checklist Verifikasi singkat di akhir untuk memastikan seluruh batasan terpenuhi."
+            if is_id
+            else "Include a brief Verification Checklist confirming all constraints and edge cases are satisfied."
+        )
+        output_schema = f"{custom_format}\n{verify_tail}"
+    elif is_id and id_tpl:
+        output_schema = id_tpl["output_schema"]
+        if detected_stack_str and detected_domain == "code_architecture":
+            output_schema = f"Cakupan Stack: {detected_stack_str}.\n{output_schema}"
+        elif key_phrase_str:
+            output_schema = f"Sesuaikan keluaran secara spesifik untuk: {key_phrase_str}.\n{output_schema}"
     elif domain_entry:
         output_schema = domain_entry["output_schema"]
         if detected_stack_str and detected_domain == "code_architecture":
             output_schema = f"Stack Scope: {detected_stack_str}.\n{output_schema}"
+        elif key_phrase_str:
+            output_schema = f"Tailor deliverables specifically to: {key_phrase_str}.\n{output_schema}"
     else:
-        output_schema = (
-            "Structured Markdown document with hierarchical H2/H3 sections, actionable step-by-step deliverables, "
-            "comparative summary table, and a final Verification Checklist."
+        if is_id:
+            topic_anchor = f" untuk {key_phrase_str}" if key_phrase_str else ""
+            output_schema = (
+                f"Dokumen Markdown terstruktur{topic_anchor} dengan heading H2/H3 yang jelas, "
+                "langkah eksekusi konkret, tabel ringkasan bila relevan, dan Checklist Verifikasi akhir."
+            )
+        else:
+            topic_anchor = f" for {key_phrase_str}" if key_phrase_str else ""
+            output_schema = (
+                f"Structured Markdown deliverable{topic_anchor} with clear H2/H3 sections, actionable steps, "
+                "a concise summary table where useful, and a final Verification Checklist."
+            )
+
+    if is_detailed and not custom_format:
+        output_schema += (
+            "\nSertakan bagian khusus untuk Matriks Trade-Off, Skenario Edge-Case, dan Contoh Konkret."
+            if is_id
+            else "\nInclude dedicated sections for Trade-Off Comparison, Edge Cases, and Concrete Examples."
+        )
+    if audience and not custom_format:
+        output_schema += (
+            f"\nFormat penyajian disesuaikan agar langsung dipahami oleh: {audience}."
+            if is_id
+            else f"\nTailor presentation depth and terminology directly for: {audience}."
         )
 
     explanation = (
-        f"Synthesized via Master Prompt Architect 5-Pillar Engine (domain={detected_domain}, "
-        f"architecture={target_arch}) with anti-AI-slop guardrails and verifiable output contracts."
+        f"Diracik dengan Master Prompt Architect 5-Pillar Engine (domain={detected_domain}, arsitektur={target_arch}, bahasa=id)."
+        if is_id
+        else f"Synthesized via Master Prompt Architect 5-Pillar Engine (domain={detected_domain}, architecture={target_arch}, lang=en)."
     )
 
     def _pick(key, fallback_text):
@@ -2806,12 +3809,18 @@ def build_heuristic_prompt(
         "tip": explanation,
     }
 
-    reasoning_mode = _safe_str(options.get("reasoning"))
+    render_opts = {
+        "audience": final_audience,
+        "tone": final_tone,
+        "user_profile": user_profile,
+        "conciseness": conc_raw,
+    }
     rendered = render_prompt_formats(
         pillar_data,
         architecture=target_arch,
         reasoning_mode=reasoning_mode,
         lang=lang,
+        options=render_opts,
     )
 
     return {
